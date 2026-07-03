@@ -874,40 +874,27 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 // ═══════════════════════════════════════════
 // Read-Only Mode — Admin Key Check
 // ═══════════════════════════════════════════
-var isAdmin = (function() {
-  var params = new URLSearchParams(window.location.search);
-  var key = params.get('key');
-  if(key === 'tih2026') {
-    sessionStorage.setItem('tih_admin', '1');
-    // أزل الـ key من الـ URL بدون reload
-    var cleanUrl = window.location.pathname;
-    window.history.replaceState({}, '', cleanUrl);
-    return true;
-  }
-  return sessionStorage.getItem('tih_admin') === '1';
-})();
+var _adminKey = 'tih2026';
+var _urlKey = new URLSearchParams(window.location.search).get('key');
+if(_urlKey === _adminKey) {
+  localStorage.setItem('tih_admin_key', _adminKey);
+  window.history.replaceState({}, '', window.location.pathname);
+}
+var isAdmin = localStorage.getItem('tih_admin_key') === _adminKey;
 
-// إخفاء الأزرار الحساسة في وضع العرض
-document.addEventListener('DOMContentLoaded', function() {
-  if(!isAdmin) {
-    // إخفاء زر التنبيهات والـ ⚡
-    var alertBar = document.querySelector('.alert-bar');
-    if(alertBar) alertBar.style.display = 'none';
+// CSS للعرض فقط
+if(!isAdmin) {
+  var style = document.createElement('style');
+  style.textContent = '.alert-bar{display:none!important;} body{padding-bottom:0!important;}';
+  document.head.appendChild(style);
 
-    // إضافة شريط "عرض فقط"
-    var banner = document.createElement('div');
-    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:500;background:rgba(56,189,248,0.1);border-bottom:1px solid rgba(56,189,248,0.2);padding:6px 16px;text-align:center;font-size:11px;color:#38BDF8;font-family:monospace;backdrop-filter:blur(10px)';
-    banner.textContent = '👁️ وضع العرض فقط — Trading Intelligence Hub';
-    document.body.prepend(banner);
-
-    // تعطيل أزرار الإرسال والفحص
-    document.querySelectorAll('[onclick*="testAlert"],[onclick*="checkAlerts"],[onclick*="wlSave"],[onclick*="cotSend"],[onclick*="requestPerfReport"]').forEach(function(btn) {
-      btn.style.opacity = '0.4';
-      btn.style.pointerEvents = 'none';
-      btn.title = 'متاح للمشرف فقط';
-    });
-  }
-});
+  // شريط عرض فقط
+  var _banner = document.createElement('div');
+  _banner.id = 'readOnlyBanner';
+  _banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(6,9,18,0.95);border-bottom:1px solid rgba(56,189,248,0.25);padding:7px 16px;text-align:center;font-size:11px;color:#38BDF8;font-family:monospace;backdrop-filter:blur(10px);letter-spacing:0.5px';
+  _banner.innerHTML = '👁️ وضع العرض فقط &nbsp;·&nbsp; <span style="color:var(--text-muted)">Trading Intelligence Hub</span>';
+  document.body.insertBefore(_banner, document.body.firstChild);
+}
 
 var state={currentSymbol:null,currentType:'stocks',currentTF:'D',cache:{},tvWidget:null,lastData:null};
 var p2d={i:[],c:[],n:[]};
