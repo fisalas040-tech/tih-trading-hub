@@ -1,14 +1,17 @@
 // ==============================================================================
-// || TIH cot.js v3.0 - نظام تقرير COT المطور للأسهم القيادية والأوبشن الشهري
+// || TIH cot.js v5.0 - النسخة المصححة والموافقة لسيرفرات Railway & Express
 // ==============================================================================
 
-// جلب متغيرات البيئة السحابية المخزنة للسيرفر والتلجرام
+const express = require('express');
+const router = express.Router();
+
+// 1. جلب متغيرات البيئة السحابية والروابط الحساسة
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT_ID   = process.env.TELEGRAM_CHAT_ID;
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-// --- 1. تحديث قائمة الأسواق لتشمل الأسهم القيادية المطلوبة بدقة لسيولة الكبار ---
+// قائمة الأسواق والأسهم القيادية المراقبة لسيولة الكبار
 const MARKET_NAMES = {
     'SP500': { search: 'S&P 500', emoji: '📊' },
     'NASDAQ': { search: 'NASDAQ', emoji: '💻' },
@@ -18,8 +21,9 @@ const MARKET_NAMES = {
     'AMZN': { search: 'AMAZON.COM INC.', emoji: '📦' }
 };
 
-// دالة جلب البيانات والتحقق من قاعدة بيانات Upstash Redis
+// دالة جلب البيانات من قاعدة بيانات Upstash Redis
 async function kvGet(key) {
+    if (!UPSTASH_URL || !UPSTASH_TOKEN) return null;
     try {
         const r = await fetch(`${UPSTASH_URL}/get/${key}`, {
             headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` }
@@ -29,17 +33,20 @@ async function kvGet(key) {
     } catch(e) { return null; }
 }
 
+// دالة حفظ البيانات في قاعدة بيانات Upstash Redis
 async function kvSet(key, value, ex=21600) {
+    if (!UPSTASH_URL || !UPSTASH_TOKEN) return false;
     try {
         await fetch(`${UPSTASH_URL}/set/${key}/?EX=${ex}`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` },
             body: JSON.stringify(value)
         });
+        return true;
     } catch(e) { return false; }
 }
 
-// --- 2. دالة إرسال التنبيهات الفورية إلى بوت وقناة التلجرام تلقائياً ---
+// دالة إرسال الرسائل الفورية المنسقة إلى تطبيق تلجرام
 async function sendTelegramAlert(message) {
     if (!BOT_TOKEN || !CHAT_ID) return;
     try {
@@ -53,21 +60,18 @@ async function sendTelegramAlert(message) {
                 parse_mode: 'Markdown'
             })
         });
-    } catch (e) { console.error("خطأ في إرسال التلجرام:", e); }
+    } catch (e) { console.error("خطأ تلجرام:", e); }
 }
 
-// --- 3. الدالة الرئيسية لمعالجة بيانات الـ COT وإطلاق الإشارات الحية ---
+// 2. الدالة الرئيسية لمعالجة حسابات تقرير الـ COT وإصدار التوصيات
 async function processCOTData(marketKey, leveragedLong, leveragedShort) {
-    // حساب صافي مراكز صناديق التحوط (Net Position)
     let netPosition = leveragedLong - leveragedShort;
     let oldData = await kvGet(`cot_last_${marketKey}`);
     
-    // التحقق من حدوث تغيير حاد في سيولة الكبار لفتح صفقة أوبشن شهرية
     let signal = "محايد ⚪";
     let message = "";
-    let market = MARKET_NAMES[marketKey];
+    let market = MARKET_NAMES[marketKey] || { search: marketKey, emoji: '📈' };
 
-    // إذا تخطى صافي الشراء 15 ألف عقد تفوق للمشترين (الكول الشهري)
     if (netPosition > 15000) {
         signal = "🟢 شراء قوي (CALL شهري)";
         message = `🚨 *إشارة COT حية - منصة TIH* 🚨\n\n` +
@@ -75,9 +79,7 @@ async function processCOTData(marketKey, leveragedLong, leveragedShort) {
                   `📊 حالة السيولة: *${signal}*\n` +
                   `🐋 عقود صناديق التحوط: *+${netPosition.toLocaleString()}* عقد شراء صافي.\n` +
                   `💡 *التوصية*: سيولة الكبار صاعدة، ابحث عن مناطق دعم لدخول عقد كول شهري (صلاحية 30-45 يوماً).`;
-    } 
-    // إذا تخطى صافي البيع 15 ألف عقد تفوق للبائعين (البوت الشهري)
-    else if (netPosition < -15000) {
+    } else if (netPosition < -15000) {
         signal = "🔴 بيع قوي (PUT شهري)";
         message = `🚨 *إشارة COT حية - منصة TIH* 🚨\n\n` +
                   `${market.emoji} السهم: *${market.search} (${marketKey})*\n` +
@@ -86,14 +88,28 @@ async function processCOTData(marketKey, leveragedLong, leveragedShort) {
                   `💡 *التوصية*: سيولة صناع السوق تحوطية هابطة، ابحث عن كسر دعوم لدخول عقد بوت شهري.`;
     }
 
-    // إرسال الرسالة إلى تلجرام فوراً إذا كانت الإشارة جديدة ولم تتكرر لمنع الإزعاج
     if ((signal !== "محايد ⚪") && (!oldData || oldData.signal !== signal)) {
         await sendTelegramAlert(message);
-        // حفظ الإشارة الحالية في قاعدة البيانات لمنع التكرار
         await kvSet(`cot_last_${marketKey}`, { signal: signal, net: netPosition });
     }
 
-    return { signal: signal, net: netPosition };
+    return { success: true, market: marketKey, signal: signal, net: netPosition };
 }
-// --- أضف هذا السطر في نهاية ملف cot.js تماماً لإصلاح خطأ السيرفر ---
-module.exports = { processCOTData, kvGet, kvSet, sendTelegramAlert };
+
+// 3. 🛑 ربط الـ Router البرمجي الخاص بـ Express لحل مشكلة السيرفر على Railway
+router.get('/', async (req, res) => {
+    try {
+        const marketKey = req.query.market || 'SP500';
+        const longContracts = parseInt(req.query.long) || 25000;
+        const shortContracts = parseInt(req.query.short) || 5000;
+
+        const cotResult = await processCOTData(marketKey, longContracts, shortContracts);
+        return res.status(200).json(cotResult);
+    } catch (error) {
+        console.error("خطأ الـ Router الرئيسي:", error);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// تصدير الـ router ليعمل كـ دالة برمجية مدعومة داخل التطبيق الرئيسي
+module.exports = router;
