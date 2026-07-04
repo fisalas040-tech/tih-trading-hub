@@ -95,3 +95,5 @@ async function processCOTData(marketKey, leveragedLong, leveragedShort) {
 
     return { signal: signal, net: netPosition };
 }
+// --- أضف هذا السطر في نهاية ملف cot.js تماماً لإصلاح خطأ السيرفر ---
+module.exports = { processCOTData, kvGet, kvSet, sendTelegramAlert };
