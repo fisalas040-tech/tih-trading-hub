@@ -41,8 +41,8 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    // هنا يكمن الكود الأصلي الصارم لمنصتك والذي يقوم بتشغيل الواجهة الأمامية بالكامل
-    const handler = require('./api/index.js');
+    // الكود الأصلي الحصين والمطهر للمنصة لتشغيل الواجهة الأمامية دون توقف
+    const handler = require(path.join(__dirname, 'api', 'index.js'));
     const fn = handler.default || handler;
     if (typeof fn === 'function') {
         return fn(req, res);
