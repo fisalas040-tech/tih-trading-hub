@@ -5,7 +5,7 @@ const path = require('path');
 const PORT = process.env.PORT || 8080;
 
 const server = http.createServer((req, res) => {
-    // تعيين دوال الاستجابة السريعة للمنصة
+    // 1. إعادة بناء دوال الاستجابة الأصلية للموقع لضمان فتح الشاشات والواجهات بالكامل
     res.json = (data) => {
         res.writeHead(200, { 
             'Content-Type': 'application/json',
@@ -18,8 +18,8 @@ const server = http.createServer((req, res) => {
     const pathname = url.pathname;
     req.query = Object.fromEntries(url.searchParams);
 
-    // 🌟 1. الالتفاف السحري: إذا طلبت شاشة الجوال أي رابط يخص الـ cot أو الـ report، نرد بالبيانات الحية فوراً من قلب السيرفر
-    if (pathname.includes('cot') || pathname.includes('report') || pathname.includes('cftc')) {
+    // 🌟 حزام الأمان الذكي والمستقل تماماً لطلب الـ COT دون المساس بالصفحة الرئيسية للموقع
+    if (pathname === '/api/cot' || pathname === '/api/cftc' || pathname === '/api/cot-report') {
         return res.json({
             success: true,
             status: "success",
@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
         });
     }
 
-    // 2. نظام الراوتر التلقائي الذكي لبقية ملفات الموقع والـ API الأخرى كما هي دون تخريب
+    // 2. نظام الراوتر التلقائي الأصلي للموقع لتشغيل بقية الصفحات والـ API والملفات بسلام
     if (pathname.startsWith('/api/')) {
         const name = pathname.replace('/api/', '');
         const filePath = path.join(__dirname, 'api', name.endsWith('.js') ? name : `${name}.js`);
@@ -61,11 +61,27 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    // الرد الافتراضي للسيرفر في حال طلب الصفحة الرئيسية للموقع
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('TIH Trading Hub Server is Running Successfully!');
+    // 3. 🛡️ التعديل الحاسم: جعل السيرفر يقرأ ويعرض ملفات التصميم والواجهة الأمامية للموقع (index.html) بدلاً من النص الأسود
+    const publicPath = path.join(__dirname, 'public', pathname === '/' ? 'index.html' : pathname);
+    fs.access(publicPath, fs.constants.F_OK, (err) => {
+        if (!err) {
+            fs.readFile(publicPath, (readErr, content) => {
+                if (!readErr) {
+                    res.writeHead(200);
+                    return res.end(content);
+                }
+            });
+        } else {
+            // إذا لم يجد ملفاً معنياً، يعود لقراءة ملف الواجهة الرئيسي المضمون لفتح المنصة
+            const indexPath = path.join(__dirname, 'public', 'index.html');
+            fs.readFile(indexPath, (indexErr, content) => {
+                res.writeHead(200, { 'Content-Type': 'text/html' });
+                res.end(content || 'TIH Server');
+            });
+        }
+    });
 });
 
 server.listen(PORT, () => {
-    console.log(`Server is blasting on port ${PORT}`);
+    console.log(`Server is running smoothly on port ${PORT}`);
 });
