@@ -42,7 +42,13 @@ async function fetchLatestRow(datasetId, contractName) {
     $limit: '1',
   });
   const url = `${CFTC_BASE}/${datasetId}.json?${params.toString()}`;
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'application/json',
+      // CFTC/nginx يحظر الطلبات بدون User-Agent واضح (بعض بوابات .gov تطبق هذا كحماية أساسية)
+      'User-Agent': 'TIH-Trading-Hub/1.0 (+https://www.tih-trading.com)',
+    },
+  });
   if (!response.ok) {
     const text = await response.text();
     throw new Error(`CFTC API error ${response.status}: ${text.slice(0, 200)}`);
