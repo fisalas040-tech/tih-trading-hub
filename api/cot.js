@@ -41,11 +41,15 @@ async function fetchLatestRow(datasetId, contractName) {
     $order: 'report_date_as_yyyy_mm_dd DESC, open_interest_all DESC',
     $limit: '1',
   });
-  const url = `${CFTC_BASE}/${datasetId}.json?${params.toString()}`;
-  const response = await fetch(url, {
+  const targetUrl = `${CFTC_BASE}/${datasetId}.json?${params.toString()}`;
+
+  // ملاحظة: publicreporting.cftc.gov يحظر IP الخاص بـ Railway (نفس مشكلة Yahoo/OpenInsider سابقاً)
+  // الحل: نفس الـ proxy المستخدم في باقي الكود (allorigins) لتمرير الطلب من IP مختلف
+  const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl);
+
+  const response = await fetch(proxyUrl, {
     headers: {
       Accept: 'application/json',
-      // CFTC/nginx يحظر الطلبات بدون User-Agent واضح (بعض بوابات .gov تطبق هذا كحماية أساسية)
       'User-Agent': 'TIH-Trading-Hub/1.0 (+https://www.tih-trading.com)',
     },
   });
