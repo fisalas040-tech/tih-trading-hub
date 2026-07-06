@@ -119,4 +119,7 @@ async function fetchCOTReport(req, res) {
   }
 }
 
-module.exports = { fetchCOTReport };
+// تصدير متوافق مع الطريقتين:
+// require('./api/cot')(req,res)  أو  const { fetchCOTReport } = require('./api/cot')
+module.exports = fetchCOTReport;
+module.exports.fetchCOTReport = fetchCOTReport;
