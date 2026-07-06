@@ -23,13 +23,21 @@ const SYMBOL_MAP = {
   DXY: 'USD INDEX',
 };
 
+// دالة إرسال JSON محلية — تتجاوز مشكلة استبدال res.json لـ Content-Type header
+// (server.js يعيد ضبط الهيدر لـ 'application/json' بدون charset عند استدعاء res.json)
+function sendJson(res, statusCode, data) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
+
 async function fetchCOTReport(req, res) {
   try {
     const rawSymbol = (req.query.symbol || 'US500').toUpperCase();
     const contractName = SYMBOL_MAP[rawSymbol];
 
     if (!contractName) {
-      return res.status(400).json({
+      return sendJson(res, 400, {
         success: false,
         error: `الرمز غير مدعوم: ${rawSymbol}`,
         available: Object.keys(SYMBOL_MAP),
@@ -42,8 +50,8 @@ async function fetchCOTReport(req, res) {
     const limit = parseInt(req.query.limit, 10) || 26; // آخر 26 أسبوع (~6 أشهر) افتراضياً
 
     // SoQL query: فلترة باسم العقد + ترتيب تنازلي بالتاريخ + حد أقصى
-    // ملاحظة: %25 هو ترميز % داخل SoQL؛ لازم يبقى حرفياً بدون encodeURIComponent إضافي
-    const whereClause = `upper(market_and_exchange_names) like upper('%25${contractName}%25')`;
+    // % هنا wildcard حرفي — لا تشفّرها يدوياً، URLSearchParams بيشفّرها صح تلقائياً
+    const whereClause = `upper(market_and_exchange_names) like upper('%${contractName}%')`;
 
     const params = new URLSearchParams({
       $where: whereClause,
@@ -65,9 +73,10 @@ async function fetchCOTReport(req, res) {
     const rows = await response.json();
 
     if (!Array.isArray(rows) || rows.length === 0) {
-      return res.status(404).json({
+      return sendJson(res, 404, {
         success: false,
         error: 'لا توجد بيانات COT لهذا العقد',
+        debugUrl: url,
       });
     }
 
@@ -100,7 +109,7 @@ async function fetchCOTReport(req, res) {
     // ترتيب تصاعدي بالتاريخ (الأقدم أولاً) — أفضل للرسم البياني
     simplified.sort((a, b) => new Date(a.date) - new Date(b.date));
 
-    res.json({
+    sendJson(res, 200, {
       success: true,
       symbol: rawSymbol,
       contractMatched: simplified[0]?.contractName,
@@ -111,7 +120,7 @@ async function fetchCOTReport(req, res) {
     });
   } catch (err) {
     console.error('COT fetch error:', err.message);
-    res.status(500).json({
+    sendJson(res, 500, {
       success: false,
       error: 'فشل جلب بيانات COT من CFTC',
       details: err.message,
