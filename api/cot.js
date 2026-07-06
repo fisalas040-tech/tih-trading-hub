@@ -11,10 +11,12 @@ const TFF_DATASET = 'gpe5-46if';
 const DISAGG_DATASET = '72hh-3qpy';
 
 // إعدادات الأسواق: المصدر + جزء اسم العقد كما يظهر في CFTC
+// ملاحظة مهمة: TFF يسمي عقود المؤشرات "Consolidated" (تجميع للعقد القياسي + E-mini + Micro)
+// استخدام "E-MINI" فقط كان يطابق أحياناً عقود فرعية صغيرة بدل العقد الرئيسي المُجمّع
 const COT_MARKETS = {
-  SP500:   { source: 'tff',    contract: 'E-MINI S&P 500' },
-  NASDAQ:  { source: 'tff',    contract: 'NASDAQ-100' },
-  DOW:     { source: 'tff',    contract: 'DJIA' },
+  SP500:   { source: 'tff',    contract: 'S&P 500 CONSOLIDATED' },
+  NASDAQ:  { source: 'tff',    contract: 'NASDAQ-100 CONSOLIDATED' },
+  DOW:     { source: 'tff',    contract: 'DJIA CONSOLIDATED' },
   DXY:     { source: 'tff',    contract: 'USD INDEX' },
   GOLD:    { source: 'disagg', contract: 'GOLD' },
 };
@@ -35,7 +37,8 @@ async function fetchLatestRow(datasetId, contractName) {
   const whereClause = `upper(market_and_exchange_names) like upper('%${contractName}%')`;
   const params = new URLSearchParams({
     $where: whereClause,
-    $order: 'report_date_as_yyyy_mm_dd DESC',
+    // ترتيب: الأحدث تاريخاً أولاً، وعند التعادل خذ الأكبر Open Interest (العقد الرئيسي وليس فرعياً صغيراً)
+    $order: 'report_date_as_yyyy_mm_dd DESC, open_interest_all DESC',
     $limit: '1',
   });
   const url = `${CFTC_BASE}/${datasetId}.json?${params.toString()}`;
