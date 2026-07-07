@@ -163,16 +163,114 @@ function renderHTML(data) {
     '<\/script></body></html>';
 }
 
+// ═══════════════════════════════════════════════════
+// جديد: فصل تقرير الأداء — مؤشرات يومي + أسهم أسبوعي
+// ═══════════════════════════════════════════════════
+
+async function sendTelegramMessage(text) {
+  const token  = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) {
+    throw new Error('TELEGRAM_BOT_TOKEN أو TELEGRAM_CHAT_ID غير مضبوطة في متغيرات البيئة');
+  }
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+  });
+  const data = await response.json();
+  if (!data.ok) throw new Error(data.description || 'فشل إرسال Telegram');
+  return data;
+}
+
+function fmtStatsBlock(label, s) {
+  const sign = s.totalR >= 0 ? '+' : '';
+  return (
+    `<b>${label}</b>\n` +
+    `الإشارات: ${s.total} | Win Rate: ${s.wr}% | إجمالي R: ${sign}${s.totalR}R\n` +
+    `(فوز: ${s.wins} — خسارة: ${s.losses} — منتهي: ${s.expired})`
+  );
+}
+
+function fmtTopSymbols(syms) {
+  if (!syms || !syms.length) return '';
+  const lines = syms.map((s) => {
+    const sign = s.r >= 0 ? '+' : '';
+    return `  • ${s.sym}: ${s.total} إشارة — WR ${s.wr}% — ${sign}${s.r}R`;
+  });
+  return '\n\n🏆 <b>الأفضل أداءً:</b>\n' + lines.join('\n');
+}
+
+// تقرير المؤشرات — يومي (آخر 24 ساعة) + سياق أسبوعي
+async function buildIndicesDailyMessage() {
+  const idxLog = await kvGet('idx_log');
+  const today = calcStats(period(idxLog, 1));
+  const weekly = calcStats(period(idxLog, 7));
+  const ts = new Date().toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh', dateStyle: 'medium' });
+
+  let text = `📈 <b>تقرير المؤشرات اليومي</b> — ${ts}\n\n`;
+  text += fmtStatsBlock('اليوم', today);
+  text += '\n\n';
+  text += fmtStatsBlock('آخر 7 أيام', weekly);
+  text += fmtTopSymbols(topSymbols(idxLog, 3));
+  return text;
+}
+
+// تقرير الأسهم — أسبوعي + سياق شهري
+async function buildStocksWeeklyMessage() {
+  const stkLog = await kvGet('stk_log');
+  const weekly = calcStats(period(stkLog, 7));
+  const monthly = calcStats(period(stkLog, 30));
+  const ts = new Date().toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh', dateStyle: 'medium' });
+
+  let text = `📊 <b>تقرير الأسهم الأسبوعي</b> — ${ts}\n\n`;
+  text += fmtStatsBlock('هذا الأسبوع', weekly);
+  text += '\n\n';
+  text += fmtStatsBlock('آخر 30 يوم', monthly);
+  text += fmtTopSymbols(topSymbols(stkLog, 5));
+  return text;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
+
   try {
+    const action = req.query.action;
+
+    // إرسال تقرير المؤشرات اليومي إلى Telegram
+    if (action === 'send-daily-indices') {
+      const text = await buildIndicesDailyMessage();
+      await sendTelegramMessage(text);
+      return res.status(200).json({ ok: true, sent: 'indices-daily' });
+    }
+
+    // إرسال تقرير الأسهم الأسبوعي إلى Telegram
+    if (action === 'send-weekly-stocks') {
+      const text = await buildStocksWeeklyMessage();
+      await sendTelegramMessage(text);
+      return res.status(200).json({ ok: true, sent: 'stocks-weekly' });
+    }
+
+    // دعم الزر القديم بالواجهة (طلب تقرير عام فوري — يرسل الاثنين معاً)
+    if (req.query.report === '1') {
+      const [idxText, stkText] = await Promise.all([
+        buildIndicesDailyMessage(),
+        buildStocksWeeklyMessage(),
+      ]);
+      await sendTelegramMessage(idxText);
+      await sendTelegramMessage(stkText);
+      return res.status(200).json({ ok: true, sent: 'both' });
+    }
+
+    // السلوك الافتراضي: Dashboard HTML أو JSON (بدون تغيير)
     const data = await buildData();
-    if (req.query.format === 'json') return res.status(200).json({ ok:true, ...data });
+    if (req.query.format === 'json') return res.status(200).json({ ok: true, ...data });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(renderHTML(data));
-  } catch(err) {
-    return res.status(500).json({ ok:false, error:err.message });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
   }
 };
