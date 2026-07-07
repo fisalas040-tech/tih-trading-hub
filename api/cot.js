@@ -38,7 +38,7 @@ async function fetchCotFromSocrata(marketConfig) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Socrata API Error: ${response.status}`);
     const json = await response.json();
-    return json && json.length > 0 ? json[0] : null;
+    return json && json.length > 0 ? json[0] : null; // جلب الكائن الأول من المصفوفة
 }
 
 // الدالة الرئيسية لمعالجة طلبات المستخدمين
@@ -108,4 +108,5 @@ async function handleCotRequest(req, res) {
     }
 }
 
-module.exports = { handleCotRequest };
+// التصدير بالاسم القديم المطابق تماماً لما يطلبه خادمك server.js لحل مشكلة تعارض الـ fn
+module.exports = handleCotRequest;
