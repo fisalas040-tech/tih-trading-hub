@@ -37,28 +37,39 @@ async function fetchLatestRow(datasetId, contractName) {
   const whereClause = `upper(market_and_exchange_names) like upper('%${contractName}%')`;
   const params = new URLSearchParams({
     $where: whereClause,
-    // ترتيب: الأحدث تاريخاً أولاً، وعند التعادل خذ الأكبر Open Interest (العقد الرئيسي وليس فرعياً صغيراً)
     $order: 'report_date_as_yyyy_mm_dd DESC, open_interest_all DESC',
     $limit: '1',
   });
   const targetUrl = `${CFTC_BASE}/${datasetId}.json?${params.toString()}`;
 
-  // ملاحظة: publicreporting.cftc.gov يحظر IP الخاص بـ Railway (نفس مشكلة Yahoo/OpenInsider سابقاً)
-  // الحل: نفس الـ proxy المستخدم في باقي الكود (allorigins) لتمرير الطلب من IP مختلف
-  const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl);
+  // سلسلة بدائل: مباشر أولاً (أسرع لو IP مو محظور حالياً)، ثم proxies متعددة كخط دفاع ثاني
+  const attempts = [
+    { url: targetUrl, viaProxy: false },
+    { url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl), viaProxy: true },
+    { url: 'https://corsproxy.io/?' + encodeURIComponent(targetUrl), viaProxy: true },
+  ];
 
-  const response = await fetch(proxyUrl, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'TIH-Trading-Hub/1.0 (+https://www.tih-trading.com)',
-    },
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`CFTC API error ${response.status}: ${text.slice(0, 200)}`);
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      const response = await fetch(attempt.url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'TIH-Trading-Hub/1.0 (+https://www.tih-trading.com)',
+        },
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`HTTP ${response.status}: ${text.slice(0, 150)}`);
+      }
+      const rows = await response.json();
+      return rows && rows.length ? rows[0] : null;
+    } catch (e) {
+      lastError = e;
+      continue; // جرب البديل التالي
+    }
   }
-  const rows = await response.json();
-  return rows && rows.length ? rows[0] : null;
+  throw new Error(`فشلت كل المصادر: ${lastError ? lastError.message : 'unknown'}`);
 }
 
 // ─────────────────────────────────────────────
