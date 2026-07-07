@@ -7,10 +7,6 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@upstash/redis": "^1.28.0",
-    "node-fetch": "^2.7.0"
-  },
-  "engines": {
-    "node": ">=18.0.0"
+    "openai": "^4.28.0"
   }
 }
