@@ -79,10 +79,11 @@ function analyzeRow(marketKey, row, source) {
   let long, short, changeLong, changeShort, openInterest, changeOI, reportDate, contractName;
 
   if (source === 'tff') {
-    long = parseInt(row.lev_money_positions_long_all, 10) || 0;
-    short = parseInt(row.lev_money_positions_short_all, 10) || 0;
-    changeLong = parseInt(row.change_in_lev_money_long_all, 10) || 0;
-    changeShort = parseInt(row.change_in_lev_money_short_all, 10) || 0;
+    // ملاحظة: في TFF حقول lev_money بدون لاحقة "_all" (خلافاً لـ open_interest_all)
+    long = parseInt(row.lev_money_positions_long, 10) || 0;
+    short = parseInt(row.lev_money_positions_short, 10) || 0;
+    changeLong = parseInt(row.change_in_lev_money_long, 10) || 0;
+    changeShort = parseInt(row.change_in_lev_money_short, 10) || 0;
   } else {
     // disaggregated → Managed Money
     long = parseInt(row.m_money_positions_long_all, 10) || 0;
