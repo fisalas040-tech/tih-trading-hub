@@ -131,23 +131,24 @@ function analyzeRow(marketKey, row, source) {
 // action=analyze — يرجع تحليل كل الأسواق المدعومة
 // ─────────────────────────────────────────────
 async function handleAnalyze(req, res) {
+  const marketKeys = Object.keys(COT_MARKETS);
+
+  const settled = await Promise.allSettled(
+    marketKeys.map(async (marketKey) => {
+      const cfg = COT_MARKETS[marketKey];
+      const datasetId = cfg.source === 'tff' ? TFF_DATASET : DISAGG_DATASET;
+      const row = await fetchLatestRow(datasetId, cfg.contract);
+      if (!row) throw new Error(`${marketKey}: لا توجد بيانات`);
+      return analyzeRow(marketKey, row, cfg.source);
+    })
+  );
+
   const results = [];
   const errors = [];
-
-  for (const marketKey of Object.keys(COT_MARKETS)) {
-    const cfg = COT_MARKETS[marketKey];
-    const datasetId = cfg.source === 'tff' ? TFF_DATASET : DISAGG_DATASET;
-    try {
-      const row = await fetchLatestRow(datasetId, cfg.contract);
-      if (!row) {
-        errors.push(`${marketKey}: لا توجد بيانات`);
-        continue;
-      }
-      results.push(analyzeRow(marketKey, row, cfg.source));
-    } catch (e) {
-      errors.push(`${marketKey}: ${e.message}`);
-    }
-  }
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') results.push(s.value);
+    else errors.push(`${marketKeys[i]}: ${s.reason.message}`);
+  });
 
   if (!results.length) {
     return sendJson(res, 502, {
@@ -199,13 +200,18 @@ function buildTelegramReport(results) {
 
 async function handleSend(req, res) {
   try {
-    const results = [];
-    for (const marketKey of Object.keys(COT_MARKETS)) {
-      const cfg = COT_MARKETS[marketKey];
-      const datasetId = cfg.source === 'tff' ? TFF_DATASET : DISAGG_DATASET;
-      const row = await fetchLatestRow(datasetId, cfg.contract);
-      if (row) results.push(analyzeRow(marketKey, row, cfg.source));
-    }
+    const marketKeys = Object.keys(COT_MARKETS);
+    const settled = await Promise.allSettled(
+      marketKeys.map(async (marketKey) => {
+        const cfg = COT_MARKETS[marketKey];
+        const datasetId = cfg.source === 'tff' ? TFF_DATASET : DISAGG_DATASET;
+        const row = await fetchLatestRow(datasetId, cfg.contract);
+        if (!row) throw new Error('no data');
+        return analyzeRow(marketKey, row, cfg.source);
+      })
+    );
+    const results = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+
     if (!results.length) {
       return sendJson(res, 502, { ok: false, message: 'لا توجد بيانات لإرسالها' });
     }
