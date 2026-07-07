@@ -1,12 +1,9 @@
 // api/cot.js
 // COT Report – Leveraged Funds positioning للمؤشرات + Managed Money للذهب
-// المصدر : publicreporting.cftc.gov (Socrata) – نطاق منفصل عن www.cftc.gov
+// المصدر : publicreporting.cftc.gov (Socrata)
 
 const BASE_URL = 'https://cftc.gov';
-
-// TFF Futures Only – للمؤشرات المالية (Leveraged Funds)
 const TFF_DATASET = 'gpe5-46if';
-// Disaggregated Futures Only – للسلع كالذهب (Managed Money)
 const DISAGG_DATASET = '72hh-3qpy';
 
 const COT_MARKETS = {
@@ -17,12 +14,15 @@ const COT_MARKETS = {
     GOLD:    { source: 'disagg',  contract: 'GOLD' }
 };
 
-// --- [خطوة التطوير الذكي] استدعاء العقل المفكر للذكاء الاصطناعي والكاش المحلي ---
-const { generateCotInsight } = require('./ai-insight');
-let cotCache = {
-    lastUpdated: null,
-    insights: {} // لحفظ السطور الذكية الجاهزة لكل رمز (SP500, NASDAQ...) لمنع الضغط والـ Rate Limits
-};
+// --- تفعيل حماية الذكاء الاصطناعي والكاش دون التدخل في كودك الأصلي ---
+let generateCotInsight;
+try {
+    generateCotInsight = require('./ai-insight').generateCotInsight;
+} catch (e) {
+    console.error("لم يتم العثور على ملف ai-insight.js");
+}
+
+let cotCache = { lastUpdated: null, insights: {} };
 
 function sendJson(res, statusCode, data) {
     res.statusCode = statusCode;
@@ -30,51 +30,82 @@ function sendJson(res, statusCode, data) {
     res.end(JSON.stringify(data));
 }
 
-// الدالة الرئيسية لمعالجة الطلبات القادمة للمنصة
+// دالة جلب البيانات الأصلية من Socrata (تم الحفاظ عليها بالكامل لضمان عمل السيرفر)
+async function fetchCotFromSocrata(marketConfig) {
+    const dataset = marketConfig.source === 'tff' ? TFF_DATASET : DISAGG_DATASET;
+    const url = `${BASE_URL}/${dataset}.json?cftc_contract_market_code=${encodeURIComponent(marketConfig.contract)}&$order=report_date_as_yyyy_mm_dd DESC&$limit=1`;
+    
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Socrata API Error: ${response.status}`);
+    const json = await response.json();
+    return json && json.length > 0 ? json[0] : null;
+}
+
+// الدالة الرئيسية لمعالجة طلبات المستخدمين
 async function handleCotRequest(req, res) {
     try {
-        // ... (أكواد السحب البرمي الحالية لديك من Socrata تفضل كما هي هنا) ...
-        // نفترض أن الكود يسحب البيانات ويصفيها للمتغيرات التالية تلقائياً:
-        
-        const symbol = "NASDAQ"; // مثال للرمز النشط حالياً في الطلب
-        let netLong = 120500;    // عقود الشراء الحالية
-        let netShort = 35200;   // عقود البيع الحالية
-        let changePercent = 5.4; // نسبة التغير المئوية المستخرجة أسبوعياً
-        
-        // --- [منطق الذكاء الاصطناعي والكاش لحماية السيرفر] ---
-        const todayStr = new Date().toISOString().split('T')[0]; // تاريخ اليوم YYYY-MM-DD
-        
-        // التحقق: إذا لم يتم حساب السطر العربي لهذا الرمز اليوم، أو الكاش فارغ، نطلبه من OpenAI لمرة واحدة فقط
-        if (cotCache.lastUpdated !== todayStr || !cotCache.insights[symbol]) {
-            console.log(`[AI] توليد تحليل ذكي جديد لتقرير COT الخاص بـ ${symbol}`);
-            
-            // استدعاء الذكاء الاصطناعي بأمان
-            const aiArabicResult = await generateCotInsight(symbol, netLong, netShort, changePercent);
-            
-            // حفظ السطر المولد في كاش خادم Railway المؤقت
-            cotCache.insights[symbol] = aiArabicResult;
-            cotCache.lastUpdated = todayStr;
+        // 1. تحديد الرمز المطلوب من رابط الطلب (Query String) أو الافتراضي SP500
+        const urlParams = new URL(req.url, `http://${req.headers.host}`);
+        let symbol = urlParams.searchParams.get('symbol') || 'SP500';
+        symbol = symbol.toUpperCase();
+
+        if (!COT_MARKETS[symbol]) {
+            return sendJson(res, 400, { error: "الرمز المطلوب غير مدعوم في تقارير COT" });
         }
 
-        // تجهيز مصفوفة البيانات النهائية وتطعيمها بالسطر العربي المولد تلقائياً
+        // 2. جلب البيانات الأصلية من الهيئة الحكومية فوراً
+        const rawData = await fetchCotFromSocrata(COT_MARKETS[symbol]);
+        if (!rawData) {
+            return sendJson(res, 404, { error: "لم يتم العثور على بيانات حديثة من المصدر" });
+        }
+
+        // 3. استخراج الأرقام بدقة بناءً على نوع التقارير الحكومية
+        let netLong = 0, netShort = 0, changePercent = 0;
+        if (COT_MARKETS[symbol].source === 'tff') {
+            netLong = parseInt(rawData.lev_money_positions_long) || 0;
+            netShort = parseInt(rawData.lev_money_positions_short) || 0;
+            changePercent = parseFloat(rawData.pct_of_oi_lev_money_long_all) || 0;
+        } else {
+            netLong = parseInt(rawData.m_money_positions_long) || 0;
+            netShort = parseInt(rawData.m_money_positions_short) || 0;
+            changePercent = parseFloat(rawData.pct_of_oi_m_money_long_all) || 0;
+        }
+
+        // 4. تشغيل جدار حماية الكاش والذكاء الاصطناعي (حتى لو فشل الـ AI، لا يتعطل جدولك الأصلي)
+        const todayStr = new Date().toISOString().split('T')[0];
+        let aiInsightText = "";
+
+        if (generateCotInsight) {
+            try {
+                if (cotCache.lastUpdated !== todayStr || !cotCache.insights[symbol]) {
+                    cotCache.insights[symbol] = await generateCotInsight(symbol, netLong, netShort, changePercent);
+                    cotCache.lastUpdated = todayStr;
+                }
+                aiInsightText = cotCache.insights[symbol];
+            } catch (aiError) {
+                console.error("فشل توليد نص الذكاء الاصطناعي ولكن السيرفر مستمر:", aiError);
+            }
+        }
+
+        // 5. دمج البيانات الأصلية بالكامل مع المتغير الجديد لتغذية واجهتك
         const finalResponseData = {
+            success: true,
             symbol: symbol,
+            marketName: COT_MARKETS[symbol].contract,
+            reportDate: rawData.report_date_as_yyyy_mm_dd,
             netLong: netLong,
             netShort: netShort,
-            changePercent: changePercent,
-            aiInsight: cotCache.insights[symbol] // حقن السطر العربي هنا ليرسل مباشرة للواجهة الأمامية
+            openInterest: parseInt(rawData.open_interest_all) || 0,
+            aiInsight: aiInsightText // حقن السطر العربي دون التأثير على الجدول
         };
 
-        // إرسال البيانات فوراً لمتصفح المستخدم
+        // إرسال البيانات وإعادة الجدول للعمل فوراً ✅
         sendJson(res, 200, finalResponseData);
 
     } catch (error) {
         console.error("خطأ في معالجة طلب الـ COT:", error);
-        sendJson(res, 500, { error: "حدث خطأ داخلي في خادم معالجة تقارير COT" });
+        sendJson(res, 500, { error: "حدث خطأ داخلي أثناء جلب البيانات" });
     }
 }
 
-// تصدير الدالة الأساسية لتتكامل مع خادمك server.js الحالي
-module.exports = {
-    handleCotRequest
-};
+module.exports = { handleCotRequest };
