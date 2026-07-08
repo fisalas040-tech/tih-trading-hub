@@ -11,6 +11,32 @@ async function kvGet(key) {
   } catch (e) { return null; }
 }
 
+// تخزين قيمة نصية بسيطة (تاريخ آخر إرسال) — لتفادي إرسال التقرير أكثر من مرة بنفس اليوم
+async function kvSetRaw(key, value) {
+  try {
+    const url = UPSTASH_URL + '/set/' + encodeURIComponent(key) + '/' + encodeURIComponent(value);
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + UPSTASH_TOKEN } });
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+async function kvGetRaw(key) {
+  try {
+    const r = await fetch(UPSTASH_URL + '/get/' + encodeURIComponent(key), {
+      headers: { Authorization: 'Bearer ' + UPSTASH_TOKEN },
+    });
+    const d = await r.json();
+    return d.result || null;
+  } catch (e) { return null; }
+}
+
+// الوقت الحالي بتوقيت السعودية (UTC+3 بدون توقيت صيفي)
+function ksaNow() {
+  const now = new Date();
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  return new Date(utcMs + 3 * 3600000);
+}
+
 function calcStats(entries) {
   if (!entries || !entries.length) return { total:0, wins:0, losses:0, expired:0, wr:0, totalR:0 };
   const wins    = entries.filter(function(e){ return ['T1','T2','T3'].includes(e.result); }).length;
@@ -232,6 +258,76 @@ async function buildStocksWeeklyMessage() {
   return text;
 }
 
+// ─────────────────────────────────────────────
+// فحص الجدولة الدقيق — يُستدعى كل ~10 دقائق من cron
+// يحدد بنفسه هل حان وقت الإرسال ويمنع التكرار عبر تخزين آخر تاريخ إرسال في Redis
+// ─────────────────────────────────────────────
+
+// المؤشرات: تقرير يومي حوالي 23:30 بتوقيت السعودية (نهاية جلسة التداول الأمريكية تقريباً)
+const DAILY_INDICES_HOUR = 23;
+const DAILY_INDICES_MIN_START = 25;
+const DAILY_INDICES_MIN_END = 40;
+
+// الأسهم: تقرير أسبوعي يوم الجمعة حوالي 23:45 بتوقيت السعودية
+const WEEKLY_STOCKS_DAY = 5; // 5 = الجمعة (0=الأحد ... 6=السبت في getUTCDay/getDay القياسي)
+const WEEKLY_STOCKS_HOUR = 23;
+const WEEKLY_STOCKS_MIN_START = 40;
+const WEEKLY_STOCKS_MIN_END = 55;
+
+function dateKeyKSA(d) {
+  // YYYY-MM-DD بتوقيت السعودية (d هنا already ksaNow())
+  return d.toISOString().split('T')[0];
+}
+
+async function cronCheckAndSend() {
+  const now = ksaNow();
+  const today = dateKeyKSA(now);
+  const results = { checkedAt: now.toISOString(), sentIndicesDaily: false, sentStocksWeekly: false };
+
+  // ── تقرير المؤشرات اليومي ──
+  const inDailyWindow =
+    now.getUTCHours() === DAILY_INDICES_HOUR &&
+    now.getUTCMinutes() >= DAILY_INDICES_MIN_START &&
+    now.getUTCMinutes() < DAILY_INDICES_MIN_END;
+
+  if (inDailyWindow) {
+    const lastSent = await kvGetRaw('perf_last_daily_indices');
+    if (lastSent !== today) {
+      try {
+        const text = await buildIndicesDailyMessage();
+        await sendTelegramMessage(text);
+        await kvSetRaw('perf_last_daily_indices', today);
+        results.sentIndicesDaily = true;
+      } catch (e) {
+        results.indicesError = e.message;
+      }
+    }
+  }
+
+  // ── تقرير الأسهم الأسبوعي (الجمعة فقط) ──
+  const inWeeklyWindow =
+    now.getUTCDay() === WEEKLY_STOCKS_DAY &&
+    now.getUTCHours() === WEEKLY_STOCKS_HOUR &&
+    now.getUTCMinutes() >= WEEKLY_STOCKS_MIN_START &&
+    now.getUTCMinutes() < WEEKLY_STOCKS_MIN_END;
+
+  if (inWeeklyWindow) {
+    const lastSent = await kvGetRaw('perf_last_weekly_stocks');
+    if (lastSent !== today) {
+      try {
+        const text = await buildStocksWeeklyMessage();
+        await sendTelegramMessage(text);
+        await kvSetRaw('perf_last_weekly_stocks', today);
+        results.sentStocksWeekly = true;
+      } catch (e) {
+        results.stocksError = e.message;
+      }
+    }
+  }
+
+  return results;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -239,7 +335,13 @@ module.exports = async (req, res) => {
   try {
     const action = req.query.action;
 
-    // إرسال تقرير المؤشرات اليومي إلى Telegram
+    // فحص دقيق يُستدعى كل ~10 دقائق من cron — يقرر بنفسه هل يرسل ويمنع التكرار
+    if (action === 'cron-check') {
+      const result = await cronCheckAndSend();
+      return res.status(200).json({ ok: true, ...result });
+    }
+
+    // إرسال تقرير المؤشرات اليومي إلى Telegram (يدوي/فوري بدون فحص وقت)
     if (action === 'send-daily-indices') {
       const text = await buildIndicesDailyMessage();
       await sendTelegramMessage(text);
