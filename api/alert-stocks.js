@@ -4,8 +4,8 @@ const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT_ID   = process.env.TELEGRAM_CHAT_ID;
 const UPSTASH_URL   = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
-const TWELVE_KEY    = process.env.TWELVE_DATA_API_KEY;
-const TWELVE_BASE   = 'api.twelvedata.com';
+// ✅ تم الاستبدال: Finnhub بدل Twelve Data — حد 60 طلب/دقيقة بدل 8/دقيقة فقط
+const FINNHUB_KEY   = process.env.FINNHUB_API_KEY;
 
 const STOCKS = {
   'AAPL':  { name: 'Apple',     tv: 'NASDAQ:AAPL'  },
@@ -34,48 +34,45 @@ const MIN_SCORE = 14;
 
 let vixCache = { value: null, ts: 0 };
 
-function toTwelveInterval(interval) {
-  const map = { '1wk':'1week', '1d':'1day', '1h':'1h', '15m':'15min', '5m':'5min', '1m':'1min' };
-  return map[interval] || '1day';
+// ═══════════════════════════════════════════════════
+// ✅ Finnhub helpers — تستبدل toTwelveInterval/rangeToOutputSize
+// ═══════════════════════════════════════════════════
+function toFinnhubResolution(interval) {
+  const map = { '1wk':'W', '1d':'D', '1h':'60', '15m':'15', '5m':'5', '1m':'1' };
+  return map[interval] || 'D';
 }
 
-function rangeToOutputSize(range) {
-  const map = { '52wk':52, '180d':180, '30d':500, '5d':480, '2d':576, '1d':390 };
-  return map[range] || 100;
+function rangeToDays(range) {
+  const map = { '52wk':400, '180d':210, '30d':40, '5d':10, '2d':5, '1d':3 };
+  return map[range] || 30;
 }
 
+// ═══════════════════════════════════════════════════
+// ✅ getBars — الآن يستخدم Finnhub بدل Twelve Data
+//    نفس شكل المخرجات بالضبط: { closes, highs, lows, vols, price, ts }
+// ═══════════════════════════════════════════════════
 async function getBars(sym, interval, range) {
   const symbol = sym === '^VIX' ? 'VIXY' : sym;
-  const tdInterval = toTwelveInterval(interval);
-  const outputsize = rangeToOutputSize(range);
+  const resolution = toFinnhubResolution(interval);
+  const days = rangeToDays(range);
+  const to = Math.floor(Date.now() / 1000);
+  const from = to - days * 86400;
 
-  return new Promise((resolve) => {
-    const path = `/time_series?symbol=${encodeURIComponent(symbol)}&interval=${tdInterval}&outputsize=${outputsize}&order=ASC&apikey=${TWELVE_KEY}`;
-    https.get({
-      hostname: TWELVE_BASE,
-      path,
-      headers: { 'User-Agent': 'TIH/1.0', 'Accept': 'application/json' }
-    }, (res) => {
-      let d = '';
-      res.on('data', c => d += c);
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(d);
-          if (json.status === 'error' || !json.values || json.values.length < 5) { resolve(null); return; }
-          const results = json.values;
-          const closes = results.map(r => parseFloat(r.close));
-          const highs  = results.map(r => parseFloat(r.high));
-          const lows   = results.map(r => parseFloat(r.low));
-          const vols   = results.map(r => parseFloat(r.volume || 0));
-          resolve({
-            closes, highs, lows, vols,
-            price: closes[closes.length - 1],
-            ts: new Date(results[results.length - 1].datetime).getTime() / 1000
-          });
-        } catch(e) { resolve(null); }
-      });
-    }).on('error', () => resolve(null));
-  });
+  try {
+    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=${resolution}&from=${from}&to=${to}&token=${FINNHUB_KEY}`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'TIH/2.0' } });
+    if (!r.ok) return null;
+    const json = await r.json();
+    if (json.s !== 'ok' || !Array.isArray(json.c) || json.c.length < 5) return null;
+    return {
+      closes: json.c,
+      highs: json.h,
+      lows: json.l,
+      vols: json.v || [],
+      price: json.c[json.c.length - 1],
+      ts: json.t[json.t.length - 1],
+    };
+  } catch (e) { return null; }
 }
 
 function isStockKillZone() {
@@ -103,6 +100,16 @@ async function getVIX() {
   return null;
 }
 
+// ✅ كاش مشترك لبيانات SPY — يُستخدم من getMarketContext وgetRelativeStrength معاً
+// (كان سابقاً يُطلب مرتين منفصلتين لكل سهم، الآن مرة واحدة فقط كل 30 دقيقة)
+let spyBarsCache = { data: null, ts: 0 };
+async function getSpyBarsShared() {
+  if (spyBarsCache.data && (Date.now() - spyBarsCache.ts) < 30 * 60 * 1000) return spyBarsCache.data;
+  const bars = await getBars('SPY', '1d', '180d');
+  if (bars) spyBarsCache = { data: bars, ts: Date.now() };
+  return bars;
+}
+
 let marketContextCache = { data: null, ts: 0 };
 
 async function getMarketContext(signal) {
@@ -110,16 +117,13 @@ async function getMarketContext(signal) {
     return evaluateMarketContext(marketContextCache.data, signal);
   }
   try {
-    const [spyBars, qqqBars] = await Promise.all([
-      getBars('SPY', '1d', '180d'),
-      getBars('QQQ', '1d', '180d'),
-    ]);
-    marketContextCache = { data: { spyBars, qqqBars }, ts: Date.now() };
+    const spyBars = await getSpyBarsShared();
+    marketContextCache = { data: { spyBars }, ts: Date.now() };
     return evaluateMarketContext(marketContextCache.data, signal);
   } catch(e) { return { ok: true, reason: 'خطأ في جلب السياق' }; }
 }
 
-function evaluateMarketContext({ spyBars, qqqBars }, signal) {
+function evaluateMarketContext({ spyBars }, signal) {
   if (!spyBars || spyBars.closes.length < 50) return { ok: true, reason: 'بيانات SPY غير كافية' };
   const spyPrice = spyBars.price;
   const spyEMA20 = ema(spyBars.closes, 20);
@@ -137,11 +141,12 @@ function evaluateMarketContext({ spyBars, qqqBars }, signal) {
   }
 }
 
+// ✅ الآن يعيد استخدام كاش SPY المشترك بدل طلب مستقل لكل سهم
 async function getRelativeStrength(sym, signal) {
   try {
     const [symBars, spyBars] = await Promise.all([
       getBars(sym, '1d', '30d'),
-      getBars('SPY', '1d', '30d'),
+      getSpyBarsShared(),
     ]);
     if (!symBars || !spyBars || symBars.closes.length < 10 || spyBars.closes.length < 10) {
       return { ok: true, rs: null };
@@ -182,11 +187,20 @@ const SECTOR_MAP = {
   'JPM':'XLF',
 };
 
+let sectorBarsCache = {};
+async function getSectorBarsShared(sector) {
+  const cached = sectorBarsCache[sector];
+  if (cached && (Date.now() - cached.ts) < 30 * 60 * 1000) return cached.data;
+  const bars = await getBars(sector, '1d', '30d');
+  if (bars) sectorBarsCache[sector] = { data: bars, ts: Date.now() };
+  return bars;
+}
+
 async function getSectorMomentum(sym, signal) {
   try {
     const sector = SECTOR_MAP[sym];
     if (!sector) return { ok: true, sector: null };
-    const sectorBars = await getBars(sector, '1d', '30d');
+    const sectorBars = await getSectorBarsShared(sector);
     if (!sectorBars || sectorBars.closes.length < 20) return { ok: true, sector };
     const e20 = ema(sectorBars.closes, 20);
     const sectorPrice = sectorBars.price;
@@ -675,7 +689,7 @@ module.exports = async (req, res) => {
       `✅ شرط الإشارة: ${MIN_SCORE} نقطة\n` +
       `✅ Weekly Trend: إلزامي\n✅ Liquidity Sweep: مفعّل\n` +
       `✅ Grade S+A فقط\n✅ أسهم: 10 (أعلى سيولة)\n` +
-      `📡 مصدر البيانات: Twelve Data\n🤖 <i>TIH Stocks v5.1</i>`
+      `📡 مصدر البيانات: Finnhub\n🤖 <i>TIH Stocks v5.1</i>`
     );
     return res.status(200).json({ ok: true, killZone: kz });
   }
@@ -715,35 +729,6 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ok: true, log, count: log.length });
   }
 
-  if (action === 'test-massive') {
-    const MASSIVE_KEY = process.env.MASSIVE_API_KEY;
-    const sym = req.query.sym || 'AAPL';
-    const today   = new Date().toISOString().split('T')[0];
-    const weekAgo = new Date(Date.now() - 7*86400000).toISOString().split('T')[0];
-    const results = {};
-    const endpoints = [
-      ['snapshot',      `https://api.massive.com/v2/snapshot/locale/us/markets/stocks/tickers/${sym}`],
-      ['prev_day',      `https://api.massive.com/v2/aggs/ticker/${sym}/prev`],
-      ['daily_bars',    `https://api.massive.com/v2/aggs/ticker/${sym}/range/1/day/${weekAgo}/${today}?limit=5`],
-      ['hourly',        `https://api.massive.com/v2/aggs/ticker/${sym}/range/1/hour/${weekAgo}/${today}?limit=5`],
-      ['minute',        `https://api.massive.com/v2/aggs/ticker/${sym}/range/5/minute/${today}/${today}?limit=5`],
-      ['options_chain', `https://api.massive.com/v3/snapshot/options/${sym}`],
-      ['options_ref',   `https://api.massive.com/v3/reference/options/contracts?underlying_ticker=${sym}&limit=3`],
-      ['sma',           `https://api.massive.com/v1/indicators/sma/${sym}?timespan=day&window=20&limit=3`],
-      ['rsi',           `https://api.massive.com/v1/indicators/rsi/${sym}?timespan=day&window=14&limit=3`],
-      ['macd',          `https://api.massive.com/v1/indicators/macd/${sym}?timespan=day&limit=3`],
-    ];
-    for (const [name, url] of endpoints) {
-      try {
-        const r = await fetch(url, { headers: { 'Authorization': `Bearer ${MASSIVE_KEY}`, 'x-api-key': MASSIVE_KEY } });
-        const text = await r.text();
-        try { results[name] = { status: r.status, data: JSON.parse(text) }; }
-        catch(e) { results[name] = { status: r.status, raw: text.slice(0, 300) }; }
-      } catch(e) { results[name] = { error: e.message }; }
-    }
-    return res.status(200).json({ ok: true, sym, apiKey: MASSIVE_KEY ? `${MASSIVE_KEY.slice(0,6)}...` : 'غير موجود', results });
-  }
-
   if (action === 'stats') {
     const perf   = (await kvGet('stk_perf'))   || { total:0, wins:0, losses:0, totalR:0 };
     const active = (await kvGet('stk_active')) || {};
@@ -752,11 +737,6 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ok: true, perf, active: Object.keys(active).length });
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  // ✅ FIXED: checkActiveSignals() runs ALWAYS — before market check
-  //    الإشارات النشطة تُتابع دائماً حتى عند إغلاق السوق
-  //    هذا هو سبب ظهور الأداء صفر — كان يرجع قبل هذه الدالة
-  // ══════════════════════════════════════════════════════════════════
   const perfNotifs = await checkActiveSignals();
 
   if (!isMarketOpen()) {
