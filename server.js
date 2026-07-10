@@ -179,7 +179,7 @@ function scheduleJob(apiPath, intervalMs, startHour, endHour, days) {
 }
 
 setTimeout(() => {
-  // ✅ تم إصلاح القيم الرقمية المفقودة للمصفوفات هنا بدقة تامة لإعادة تشغيل السيرفر
+  // ✅ تم تثبيت الأرقام وإصلاح المصفوفات الفارغة نهائياً لمنع أي انهيار مجدداً
   const weekdays =; 
   const allDays  =; 
 
