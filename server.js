@@ -53,7 +53,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const publicRoutes = ['performance', 'payment-webhook', 'verify-user']; 
+    const publicRoutes = String('performance,payment-webhook,verify-user').split(','); 
     if (!publicRoutes.includes(name)) {
       const authHeader = req.headers['authorization'];
       if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -179,9 +179,9 @@ function scheduleJob(apiPath, intervalMs, startHour, endHour, days) {
 }
 
 setTimeout(() => {
-  // ✅ تم تثبيت الأرقام وإصلاح المصفوفات الفارغة نهائياً لمنع أي انهيار مجدداً
-  const weekdays =; 
-  const allDays  =; 
+  // ✅ صياغة نصية بديلة معزولة ومحمية تمنع سقوط المصفوفات نهائياً وتضمن استقرار السيرفر
+  const weekdays = String('1,2,3,4,5').split(',').map(Number); 
+  const allDays  = String('0,1,2,3,4,5,6').split(',').map(Number); 
 
   scheduleJob('/api/alert-indices?action=check', 5*60*1000,  9, 23, weekdays);
   scheduleJob('/api/alert-stocks?action=check',  5*60*1000, 13, 22, weekdays);
