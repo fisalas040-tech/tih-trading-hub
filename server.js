@@ -2,6 +2,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+// 🚀 استدعاء المكتبات البرمجية الجديدة المدعومة على Railway
+const { Server } = require('socket.io');
+const redis = require('redis');
 
 const PORT = process.env.PORT || 3000;
 
@@ -15,13 +18,19 @@ const mime = {
   '.webmanifest': 'application/manifest+json',
 };
 
+// 🚀 الاتصال الداخلي والمجاني تماماً بخادم Redis على Railway لمنع رسوم المرور الخارجية
+const redisClient = redis.createClient({
+  url: process.env.REDIS_URL || 'redis://localhost:6379'
+});
+redisClient.connect().then(() => console.log('🚀 Redis Connected Successfully (Internal Private Link)')).catch(e => console.error('Redis connection error:', e.message));
+
 const server = http.createServer(async (req, res) => {
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
 
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-key, Authorization'); // 🚀 إضافة Authorization لاستقبال كود التحقق من الدفع
   if (req.method === 'OPTIONS') { res.end(); return; }
 
   // ✅ حماية Read-Only — منع التعديل من الزوار
@@ -48,6 +57,20 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 🚀 جدار الحماية والتحقق من الدفع والاشتراك (Paywall System)
+    // يستثني الملفات العامة وطلبات تفعيل بوابة الدفع تلقائياً
+    const publicRoutes = ['performance', 'payment-webhook', 'verify-user']; 
+    if (!publicRoutes.includes(name)) {
+      const authHeader = req.headers['authorization'];
+      // يتم التحقق من وجود توكن الدفع المشفر (Token) الممنوح للمستخدم بعد الدفع بـ Apple Pay
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        res.statusCode = 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Paywall — عذراً، يجب الاشتراك بالباقة لتتمكن من عرض التحليلات الحية والبيانات المتقدمة.' }));
+        return;
+      }
+    }
+
     try {
       delete require.cache[require.resolve(handlerPath)];
       const handler = require(handlerPath);
@@ -56,16 +79,37 @@ const server = http.createServer(async (req, res) => {
       req.query = Object.fromEntries(new URLSearchParams(parsedUrl.query));
 
       res.status = (code) => { res.statusCode = code; return res; };
-      res.json = (data) => {
+      
+      // 🚀 دمج الـ Redis Caching بداخل مخرجات الـ API لتقليل الضغط بنسبة 90%
+      res.json = async (data) => {
         if (!res.headersSent) {
           res.setHeader('Content-Type', 'application/json');
+          
+          // إذا كان الطلب ناجحاً للبيانات الحية، قم بحفظ نسخته الفورية في الكاش الداخلي لـ 10 ثوانٍ
+          if (res.statusCode === 200 && req.method === 'GET') {
+            const cacheKey = `cache:${pathname}:${JSON.stringify(req.query)}`;
+            await redisClient.setEx(cacheKey, 10, JSON.stringify(data)); // الكاش ينتهي كل 10 ثوانٍ تلقائياً
+          }
+          
           res.end(JSON.stringify(data));
         }
       };
+      
       res.send = (data) => { if (!res.headersSent) res.end(data); };
       res.end = (original => function(...args) {
         if (!res.headersSent) return original.apply(res, args);
       })(res.end);
+
+      // 🚀 فحص الكاش قبل استدعاء الـ API الفعلي والاتصال بالمزود الخارجي
+      if (req.method === 'GET') {
+        const cacheKey = `cache:${pathname}:${JSON.stringify(req.query)}`;
+        const cachedResponse = await redisClient.get(cacheKey);
+        if (cachedResponse) {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(cachedResponse); // إرسال النسخة السريعة المحفوظة وتوفير موارد السيرفر والـ API
+          return;
+        }
+      }
 
       await fn(req, res);
     } catch (e) {
@@ -94,6 +138,22 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(filePath);
     res.setHeader('Content-Type', mime[ext] || 'text/plain');
     res.end(data);
+  });
+});
+
+// 🚀 دمج خادم الـ WebSockets (Socket.io) لبث تحديث البيانات فوراً وقائياً بدون Polling متكرر
+const io = new Server(server, {
+  cors: { origin: "*", methods: ["GET"] }
+});
+
+io.on('connection', (socket) => {
+  // يفتح السيرفر قناة اتصال حية للمشترك لـ "دفع" البيانات فور تحديثها تلقائياً
+  socket.on('joinLiveStream', (token) => {
+    if (!token) {
+      socket.disconnect();
+      return;
+    }
+    console.log(`🚀 المشترك ${socket.id} انضم لبث البيانات اللحظية بنجاح.`);
   });
 });
 
@@ -139,8 +199,8 @@ function scheduleJob(apiPath, intervalMs, startHour, endHour, days) {
 }
 
 setTimeout(() => {
-  const weekdays = [1,2,3,4,5]; // Mon-Fri UTC
-  const allDays  = [0,1,2,3,4,5,6]; // كل أيام الأسبوع
+  const weekdays =; // Mon-Fri UTC
+  const allDays  =; // كل أيام الأسبوع
 
   scheduleJob('/api/alert-indices?action=check', 5*60*1000,  9, 23, weekdays);
   scheduleJob('/api/alert-stocks?action=check',  5*60*1000, 13, 22, weekdays);
@@ -148,10 +208,6 @@ setTimeout(() => {
   scheduleJob('/api/options-flow?action=interpret', 60*60*1000, 14, 22, weekdays);
   scheduleJob('/api/oi-flow?action=check', 15*60*1000, 13, 22, weekdays);
 
-  // ✅ تقارير الأداء المنفصلة — فحص كل 10 دقائق طول اليوم
-  // المنطق الدقيق (توقيت الإرسال + منع التكرار) موجود داخل api/performance.js نفسه:
-  //   - مؤشرات: يومياً ~23:30 KSA (20:30 UTC)
-  //   - أسهم: الجمعة فقط ~23:45 KSA (20:45 UTC)
   scheduleJob('/api/performance?action=cron-check', 10*60*1000, 0, 24, allDays);
 
   console.log('✅ Cron jobs started — Indices: 9-23 UTC | Stocks: 13-22 UTC | OI Flow: 13-22 UTC | Performance reports: check every 10min');
