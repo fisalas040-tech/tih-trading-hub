@@ -4,8 +4,9 @@ const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT_ID   = process.env.TELEGRAM_CHAT_ID;
 const UPSTASH_URL   = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
-// ✅ تم الاستبدال: Finnhub بدل Twelve Data — حد 60 طلب/دقيقة بدل 8/دقيقة فقط
-const FINNHUB_KEY   = process.env.FINNHUB_API_KEY;
+// ✅ تم الاستبدال: Tradier API بدل Yahoo Finance — حساب حقيقي ممول، رسمي وموثق
+const TRADIER_TOKEN = process.env.TRADIER_TOKEN;
+const TRADIER_BASE  = 'https://api.tradier.com';
 const MASSIVE_KEY   = process.env.MASSIVE_API_KEY;
 const MASSIVE_BASE  = 'api.polygon.io';
 
@@ -32,16 +33,98 @@ const MIN_SCORE = 12;
 let vixCache = { value: null, ts: 0 };
 
 // ═══════════════════════════════════════════════════
-// ✅ Finnhub helpers — تستبدل toTwelveInterval/rangeToOutputSize
+// ✅ Tradier helpers
 // ═══════════════════════════════════════════════════
-function toFinnhubResolution(interval) {
-  const map = { '1wk':'W', '1d':'D', '1h':'60', '15m':'15', '5m':'5', '1m':'1' };
-  return map[interval] || 'D';
+const RANGE_DAYS = { '52wk':400, '180d':210, '30d':35, '5d':10, '2d':5, '1d':2 };
+
+function toDateStr(d) { return d.toISOString().split('T')[0]; }
+function daysAgo(n) { return new Date(Date.now() - n*86400000); }
+
+async function tradierGet(path) {
+  try {
+    const r = await fetch(`${TRADIER_BASE}${path}`, {
+      headers: { Authorization: `Bearer ${TRADIER_TOKEN}`, Accept: 'application/json' },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
 }
 
-function rangeToDays(range) {
-  const map = { '52wk':400, '180d':210, '30d':40, '5d':10, '2d':5, '1d':3 };
-  return map[range] || 30;
+async function fetchHistory(symbol, interval, start, end) {
+  const data = await tradierGet(`/v1/markets/history?symbol=${encodeURIComponent(symbol)}&interval=${interval}&start=${start}&end=${end}`);
+  const day = data?.history?.day;
+  if (!day) return null;
+  return Array.isArray(day) ? day : [day];
+}
+
+async function fetchTimesales(symbol, interval, start, end) {
+  const data = await tradierGet(`/v1/markets/timesales?symbol=${encodeURIComponent(symbol)}&interval=${interval}&start=${start}&end=${end}&session_filter=all`);
+  const series = data?.series?.data;
+  if (!series) return null;
+  return Array.isArray(series) ? series : [series];
+}
+
+function barsFromHistory(days) {
+  if (!days || days.length < 5) return null;
+  const closes = days.map(d=>d.close);
+  const highs  = days.map(d=>d.high);
+  const lows   = days.map(d=>d.low);
+  const vols   = days.map(d=>d.volume||0);
+  return { closes, highs, lows, vols, price: closes[closes.length-1], ts: new Date(days[days.length-1].date).getTime()/1000 };
+}
+
+function barsFromSeries(series) {
+  if (!series || series.length < 5) return null;
+  const closes = series.map(s=>s.close);
+  const highs  = series.map(s=>s.high);
+  const lows   = series.map(s=>s.low);
+  const vols   = series.map(s=>s.volume||0);
+  return { closes, highs, lows, vols, price: closes[closes.length-1], ts: new Date(series[series.length-1].time).getTime()/1000 };
+}
+
+// تجميع شموع 15 دقيقة إلى شموع ساعة (Tradier ما يدعم interval=60min مباشرة)
+function resampleHourly(series) {
+  if (!series) return [];
+  const buckets = {};
+  for (const bar of series) {
+    const key = bar.time.slice(0, 13); // YYYY-MM-DDTHH
+    if (!buckets[key]) buckets[key] = [];
+    buckets[key].push(bar);
+  }
+  return Object.keys(buckets).sort().map(k => {
+    const g = buckets[k];
+    return {
+      time: g[0].time,
+      open: g[0].open,
+      high: Math.max(...g.map(x=>x.high)),
+      low: Math.min(...g.map(x=>x.low)),
+      close: g[g.length-1].close,
+      volume: g.reduce((s,x)=>s+(x.volume||0),0),
+    };
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// ✅ getBars — الآن يستخدم Tradier بدل Yahoo/Finnhub/Twelve Data
+//    نفس شكل المخرجات بالضبط: { closes, highs, lows, vols, price, ts }
+// ═══════════════════════════════════════════════════
+async function getBars(sym, interval, range) {
+  const symbol = sym === '^VIX' ? 'VIXY' : (INDICES[sym]?.symbol || sym);
+  const days = RANGE_DAYS[range] || 30;
+  const end = toDateStr(new Date());
+  const start = toDateStr(daysAgo(days));
+
+  try {
+    if (interval === '1wk') return barsFromHistory(await fetchHistory(symbol, 'weekly', start, end));
+    if (interval === '1d')  return barsFromHistory(await fetchHistory(symbol, 'daily', start, end));
+    if (interval === '15m') return barsFromSeries(await fetchTimesales(symbol, '15min', start, end));
+    if (interval === '5m')  return barsFromSeries(await fetchTimesales(symbol, '5min', start, end));
+    if (interval === '1h') {
+      const series15 = await fetchTimesales(symbol, '15min', start, end);
+      return barsFromSeries(resampleHourly(series15));
+    }
+    return null;
+  } catch (e) { return null; }
 }
 
 async function fetchOptionsFlow(symbol) {
@@ -72,30 +155,17 @@ async function fetchOptionsFlow(symbol) {
 }
 
 // ═══════════════════════════════════════════════════
-// ✅ getBars — الآن يستخدم Finnhub بدل Twelve Data
-//    نفس شكل المخرجات بالضبط: { closes, highs, lows, vols, price, ts }
+// ✅ getQuote — سعر لحظي خفيف عبر /v1/markets/quotes
+//    يُستخدم فقط عند الحاجة لآخر سعر بدون تحليل (checkActiveSignals)
 // ═══════════════════════════════════════════════════
-async function getBars(sym, interval, range) {
+async function getQuote(sym) {
   const symbol = sym === '^VIX' ? 'VIXY' : (INDICES[sym]?.symbol || sym);
-  const resolution = toFinnhubResolution(interval);
-  const days = rangeToDays(range);
-  const to = Math.floor(Date.now() / 1000);
-  const from = to - days * 86400;
-
   try {
-    const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=${resolution}&from=${from}&to=${to}&token=${FINNHUB_KEY}`;
-    const r = await fetch(url, { headers: { 'User-Agent': 'TIH/2.0' } });
-    if (!r.ok) return null;
-    const json = await r.json();
-    if (json.s !== 'ok' || !Array.isArray(json.c) || json.c.length < 5) return null;
-    return {
-      closes: json.c,
-      highs: json.h,
-      lows: json.l,
-      vols: json.v || [],
-      price: json.c[json.c.length - 1],
-      ts: json.t[json.t.length - 1],
-    };
+    const data = await tradierGet(`/v1/markets/quotes?symbols=${encodeURIComponent(symbol)}`);
+    const q = data?.quotes?.quote;
+    if (!q) return null;
+    const quote = Array.isArray(q) ? q[0] : q;
+    return quote?.last ?? null;
   } catch (e) { return null; }
 }
 
@@ -492,8 +562,7 @@ async function checkActiveSignals() {
     try {
       const cfg=INDICES[sig.sym];
       if(!cfg){delete active[id];changed=true;continue;}
-      const bars=await getBars(sig.sym,'5m','1d');
-      const price=bars?.price;
+      const price=await getQuote(sig.sym);
       if(!price)continue;
       const isCall=sig.signal==='CALL';
       if((isCall&&price<=sig.sl)||(!isCall&&price>=sig.sl)){
@@ -580,7 +649,7 @@ module.exports = async (req, res) => {
       `✅ Weekly Trend: مفعّل\n✅ Liquidity Sweep: مفعّل\n` +
       `✅ Grade S+A فقط\n` +
       `📊 VIX: ${vix?vix.toFixed(1):'—'}\n` +
-      `📡 مصدر البيانات: Finnhub\n🤖 <i>TIH Indices v5.1</i>`
+      `📡 مصدر البيانات: Tradier\n🤖 <i>TIH Indices v5.1</i>`
     );
     return res.status(200).json({ ok:true, vix, killZone:kz });
   }
