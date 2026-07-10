@@ -139,16 +139,20 @@ function scheduleJob(apiPath, intervalMs, startHour, endHour, days) {
 }
 
 setTimeout(() => {
-  // ✅ صياغة نصية معزولة ومحمية تمنع سقوط المصفوفات نهائياً وتضمن عودة السيرفر للعمل فوراً
-  const weekdays = String('1,2,3,4,5').split(',').map(Number); 
-  const allDays  = String('0,1,2,3,4,5,6').split(',').map(Number); 
+  const weekdays = [1,2,3,4,5]; // Mon-Fri UTC
+  const allDays  = [0,1,2,3,4,5,6]; // كل أيام الأسبوع
 
   scheduleJob('/api/alert-indices?action=check', 5*60*1000,  9, 23, weekdays);
   scheduleJob('/api/alert-stocks?action=check',  5*60*1000, 13, 22, weekdays);
   scheduleJob('/api/options-flow?action=flow',   30*60*1000, 13, 22, weekdays);
   scheduleJob('/api/options-flow?action=interpret', 60*60*1000, 14, 22, weekdays);
   scheduleJob('/api/oi-flow?action=check', 15*60*1000, 13, 22, weekdays);
+
+  // ✅ تقارير الأداء المنفصلة — فحص كل 10 دقائق طول اليوم
+  // المنطق الدقيق (توقيت الإرسال + منع التكرار) موجود داخل api/performance.js نفسه:
+  //   - مؤشرات: يومياً ~23:30 KSA (20:30 UTC)
+  //   - أسهم: الجمعة فقط ~23:45 KSA (20:45 UTC)
   scheduleJob('/api/performance?action=cron-check', 10*60*1000, 0, 24, allDays);
 
-  console.log('✅ Cron jobs started successfully');
+  console.log('✅ Cron jobs started — Indices: 9-23 UTC | Stocks: 13-22 UTC | OI Flow: 13-22 UTC | Performance reports: check every 10min');
 }, 3000);
