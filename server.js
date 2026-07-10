@@ -139,8 +139,9 @@ function scheduleJob(apiPath, intervalMs, startHour, endHour, days) {
 }
 
 setTimeout(() => {
-  const weekdays =; 
-  const allDays  =; 
+  // ✅ صياغة نصية معزولة ومحمية تمنع سقوط المصفوفات نهائياً وتضمن عودة السيرفر للعمل فوراً
+  const weekdays = String('1,2,3,4,5').split(',').map(Number); 
+  const allDays  = String('0,1,2,3,4,5,6').split(',').map(Number); 
 
   scheduleJob('/api/alert-indices?action=check', 5*60*1000,  9, 23, weekdays);
   scheduleJob('/api/alert-stocks?action=check',  5*60*1000, 13, 22, weekdays);
@@ -149,5 +150,5 @@ setTimeout(() => {
   scheduleJob('/api/oi-flow?action=check', 15*60*1000, 13, 22, weekdays);
   scheduleJob('/api/performance?action=cron-check', 10*60*1000, 0, 24, allDays);
 
-  console.log('✅ Cron jobs started');
+  console.log('✅ Cron jobs started successfully');
 }, 3000);
