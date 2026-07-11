@@ -1390,20 +1390,20 @@ return'<a style="display:flex;gap:10px;padding:12px 0;border-bottom:1px solid va
 var rtInterval=null,rtLastPrice=null,rtRunning=false;
 function flashEl(el,dir){el.style.color=dir>0?'#10D9A3':'#F75555';setTimeout(function(){el.style.color='';},700);}
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rtRunning)rtUpdate();});
+
+// ═══════════════════════════════════════════════════════
+// ✅ rtUpdate — يستخدم /api/quote (Tradier عبر السيرفر)
+// ═══════════════════════════════════════════════════════
 async function rtUpdate(){
 if(!state.currentSymbol)return;
 try{
-var sym=YAHOO_MAP[state.currentSymbol]||state.currentSymbol;
-var yUrl='https://query2.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?interval=1m&range=1d&_='+Date.now();
-var res=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(yUrl));
+// ✅ تم الاستبدال: /api/quote (Tradier عبر السيرفر) بدل Yahoo مباشرة من المتصفح
+var res=await fetch('/api/quote?symbol='+encodeURIComponent(state.currentSymbol)+'&_='+Date.now(),{cache:'no-store'});
 if(!res.ok)return;
-var data=await res.json();
-var result=data&&data.chart&&data.chart.result&&data.chart.result[0];
-if(!result)return;
-var meta=result.meta,newPrice=meta.regularMarketPrice;
-if(!newPrice)return;
-var prevClose=meta.chartPreviousClose||meta.previousClose||newPrice;
-var chg=newPrice-prevClose,chgPct=prevClose?(chg/prevClose*100):0;
+var d=await res.json();
+if(!d.ok||d.price==null)return;
+var newPrice=d.price;
+var chg=d.change||0, chgPct=d.changePercent||0;
 var priceEl=document.getElementById('priceCurrent');
 if(rtLastPrice!==null&&newPrice!==rtLastPrice)flashEl(priceEl,newPrice-rtLastPrice);
 rtLastPrice=newPrice;
@@ -1411,11 +1411,11 @@ priceEl.textContent='$'+newPrice.toLocaleString('en-US',{minimumFractionDigits:2
 var isUp=chg>=0,ce=document.getElementById('priceChange');
 ce.textContent=(isUp?'+':'')+chg.toFixed(2)+' ('+(isUp?'+':'')+chgPct.toFixed(2)+'%)';
 ce.className='price-change '+(isUp?'up':'down');
-var H=meta.regularMarketDayHigh||newPrice,Lo=meta.regularMarketDayLow||newPrice;
+var H=d.high||newPrice,Lo=d.low||newPrice;
 document.getElementById('statHigh').textContent='$'+H.toFixed(2);
 document.getElementById('statLow').textContent='$'+Lo.toFixed(2);
-if(meta.regularMarketVolume){
-var v=meta.regularMarketVolume;
+if(d.volume){
+var v=d.volume;
 document.getElementById('statVol').textContent=v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
 }
 var pivot=(H+Lo+newPrice)/3,r1=2*pivot-Lo,r2=pivot+(H-Lo),s1=2*pivot-H,s2=pivot-(H-Lo);
@@ -1425,50 +1425,19 @@ document.getElementById('llPivot').textContent=f2(pivot);document.getElementById
 generateSignal({price:newPrice,changePercent:chgPct,levels:{pivot:pivot.toFixed(2),res1:r1.toFixed(2),sup1:s1.toFixed(2)},indicators:{}});
 }catch(e){}
 }
-function startRealTime(){
-rtLastPrice=null;rtRunning=true;
-if(rtInterval)clearInterval(rtInterval);
-document.getElementById('rtBadge').style.display='inline-flex';
-function scheduleNext(){if(!rtRunning)return;rtInterval=setTimeout(function(){rtUpdate().then(scheduleNext).catch(scheduleNext);},10000);}
-rtUpdate().then(scheduleNext).catch(scheduleNext);
-}
-function renderAnalysisOptionsFlow(of){
-var el=document.getElementById('analysisOptionsFlow');
-if(!el||!of)return;
-el.style.display='block';
-var sym=of.symbol||state.currentSymbol||'—';
-var isCall=of.flowSignal==='CALL'||of.sentimentSignal==='CALL';
-var isBear=of.flowSignal==='PUT'||of.sentimentSignal==='PUT';
-var badgeColor=isCall?'rgba(16,217,163,0.15)':isBear?'rgba(247,85,85,0.15)':'rgba(56,189,248,0.1)';
-var badgeTextColor=isCall?'#10D9A3':isBear?'#F75555':'#38BDF8';
-var badgeLabel=isCall?'🟢 CALL صعودي':isBear?'🔴 PUT هبوطي':'⚪ محايد';
-document.getElementById('aofSymLabel').textContent='Massive API · '+sym;
-var badge=document.getElementById('aofSignalBadge');
-badge.textContent=badgeLabel;badge.style.background=badgeColor;badge.style.color=badgeTextColor;
-document.getElementById('aofPCRatio').textContent=of.pcRatio||'—';
-document.getElementById('aofPCRatio').style.color=parseFloat(of.pcRatio)<0.7?'#10D9A3':parseFloat(of.pcRatio)>1.3?'#F75555':'#D4AF37';
-document.getElementById('aofCalls').textContent=of.callCount||'—';
-document.getElementById('aofPuts').textContent=of.putCount||'—';
-var callPct=of.callPct||50;
-document.getElementById('aofBar').style.width=callPct+'%';
-document.getElementById('aofBar').style.background=callPct>55?'linear-gradient(90deg,#10D9A3,#059669)':callPct<45?'linear-gradient(90deg,#F75555,#DC2626)':'linear-gradient(90deg,#D4AF37,#B8860B)';
-document.getElementById('aofCallPct').textContent='CALL '+callPct+'%';
-}
-// ✅ FIXED v2: loadAnalysisOptionsFlow — action=symbol للرمز المحدد مباشرة
+
 async function loadAnalysisOptionsFlow(sym){
 var el=document.getElementById('analysisOptionsFlow');
 if(!el)return;
 try{
 var mapped={'US500':'SPY','NDX':'QQQ','DJI':'DIA','XAUUSD':'GLD','SPX':'SPX'};
 var apiSym=mapped[sym]||sym;
-// أولاً: جلب بيانات الرمز المحدد مباشرة
 var res=await fetch('/api/options-flow?action=symbol&symbol='+apiSym+'&_='+Date.now(),{cache:'no-store'});
 var d=await res.json();
 if(d.ok&&d.data){
   renderAnalysisOptionsFlow(d.data);
   return;
 }
-// fallback: جرب flow العام وابحث عن الرمز
 var res2=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
 var d2=await res2.json();
 if(d2.ok&&d2.data&&d2.data.length){
@@ -2167,38 +2136,7 @@ function cotRender(data) {
   document.getElementById('cotCards').innerHTML = html;
 }
 
-async function rtUpdate(){
-if(!state.currentSymbol)return;
-try{
-// ✅ تم الاستبدال: /api/quote (Tradier عبر السيرفر) بدل Yahoo مباشرة من المتصفح
-var res=await fetch('/api/quote?symbol='+encodeURIComponent(state.currentSymbol)+'&_='+Date.now(),{cache:'no-store'});
-if(!res.ok)return;
-var d=await res.json();
-if(!d.ok||d.price==null)return;
-var newPrice=d.price;
-var chg=d.change||0, chgPct=d.changePercent||0;
-var priceEl=document.getElementById('priceCurrent');
-if(rtLastPrice!==null&&newPrice!==rtLastPrice)flashEl(priceEl,newPrice-rtLastPrice);
-rtLastPrice=newPrice;
-priceEl.textContent='$'+newPrice.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-var isUp=chg>=0,ce=document.getElementById('priceChange');
-ce.textContent=(isUp?'+':'')+chg.toFixed(2)+' ('+(isUp?'+':'')+chgPct.toFixed(2)+'%)';
-ce.className='price-change '+(isUp?'up':'down');
-var H=d.high||newPrice,Lo=d.low||newPrice;
-document.getElementById('statHigh').textContent='$'+H.toFixed(2);
-document.getElementById('statLow').textContent='$'+Lo.toFixed(2);
-if(d.volume){
-var v=d.volume;
-document.getElementById('statVol').textContent=v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
-}
-var pivot=(H+Lo+newPrice)/3,r1=2*pivot-Lo,r2=pivot+(H-Lo),s1=2*pivot-H,s2=pivot-(H-Lo);
-var f2=function(v){return'$'+v.toFixed(2);};
-document.getElementById('llRes2').textContent=f2(r2);document.getElementById('llRes1').textContent=f2(r1);
-document.getElementById('llPivot').textContent=f2(pivot);document.getElementById('llSup1').textContent=f2(s1);document.getElementById('llSup2').textContent=f2(s2);
-generateSignal({price:newPrice,changePercent:chgPct,levels:{pivot:pivot.toFixed(2),res1:r1.toFixed(2),sup1:s1.toFixed(2)},indicators:{}});
-}catch(e){}
-}
-
+async function cotSend() {
   var btn = event.target;
   btn.textContent = '⏳ جاري الإرسال...';
   try {
