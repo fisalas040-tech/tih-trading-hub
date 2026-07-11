@@ -875,9 +875,9 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 <script>
 'use strict';
 
-// ==========================================
+// ═══════════════════════════════════════════
 // Read-Only Mode — Admin Key Check
-// ==========================================
+// ═══════════════════════════════════════════
 var _adminKey = 'tih2026';
 var _urlKey = new URLSearchParams(window.location.search).get('key');
 if(_urlKey === _adminKey) {
@@ -892,6 +892,7 @@ if(!isAdmin) {
   style.textContent = '.alert-bar{display:none!important;} body{padding-bottom:0!important;}';
   document.head.appendChild(style);
 
+  // شريط عرض فقط
   var _banner = document.createElement('div');
   _banner.id = 'readOnlyBanner';
   _banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(6,9,18,0.95);border-bottom:1px solid rgba(56,189,248,0.25);padding:7px 16px;text-align:center;font-size:11px;color:#38BDF8;font-family:monospace;backdrop-filter:blur(10px);letter-spacing:0.5px';
@@ -1389,479 +1390,651 @@ return'<a style="display:flex;gap:10px;padding:12px 0;border-bottom:1px solid va
 var rtInterval=null,rtLastPrice=null,rtRunning=false;
 function flashEl(el,dir){el.style.color=dir>0?'#10D9A3':'#F75555';setTimeout(function(){el.style.color='';},700);}
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rtRunning)rtUpdate();});
-
-// ==========================================
-// startRealTime — تعريف قبل الاستدعاء
-// ==========================================
-function startRealTime(){
-    rtLastPrice = null;
-    rtRunning = true;
-    if(rtInterval) clearInterval(rtInterval);
-    document.getElementById('rtBadge').style.display = 'inline-flex';
-    function scheduleNext(){
-        if(!rtRunning) return;
-        rtInterval = setTimeout(function(){
-            rtUpdate().then(scheduleNext).catch(scheduleNext);
-        }, 10000);
-    }
-    rtUpdate().then(scheduleNext).catch(scheduleNext);
-}
-
-// ==========================================
-// rtUpdate — يستخدم /api/quote (Tradier عبر السيرفر)
-// ==========================================
 async function rtUpdate(){
-    if(!state.currentSymbol) return;
-    try{
-        var res = await fetch('/api/quote?symbol=' + encodeURIComponent(state.currentSymbol) + '&_=' + Date.now(), {cache: 'no-store'});
-        if(!res.ok) return;
-        var d = await res.json();
-        if(!d.ok || d.price == null) return;
-        var newPrice = d.price;
-        var chg = d.change || 0, chgPct = d.changePercent || 0;
-        var priceEl = document.getElementById('priceCurrent');
-        if(rtLastPrice !== null && newPrice !== rtLastPrice) flashEl(priceEl, newPrice - rtLastPrice);
-        rtLastPrice = newPrice;
-        priceEl.textContent = '$' + newPrice.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        var isUp = chg >= 0, ce = document.getElementById('priceChange');
-        ce.textContent = (isUp ? '+' : '') + chg.toFixed(2) + ' (' + (isUp ? '+' : '') + chgPct.toFixed(2) + '%)';
-        ce.className = 'price-change ' + (isUp ? 'up' : 'down');
-        var H = d.high || newPrice, Lo = d.low || newPrice;
-        document.getElementById('statHigh').textContent = '$' + H.toFixed(2);
-        document.getElementById('statLow').textContent = '$' + Lo.toFixed(2);
-        if(d.volume){
-            var v = d.volume;
-            document.getElementById('statVol').textContent = v >= 1e9 ? (v/1e9).toFixed(1) + 'B' : v >= 1e6 ? (v/1e6).toFixed(1) + 'M' : (v/1e3).toFixed(0) + 'K';
-        }
-        var pivot = (H + Lo + newPrice) / 3, r1 = 2 * pivot - Lo, r2 = pivot + (H - Lo), s1 = 2 * pivot - H, s2 = pivot - (H - Lo);
-        var f2 = function(v){ return '$' + v.toFixed(2); };
-        document.getElementById('llRes2').textContent = f2(r2);
-        document.getElementById('llRes1').textContent = f2(r1);
-        document.getElementById('llPivot').textContent = f2(pivot);
-        document.getElementById('llSup1').textContent = f2(s1);
-        document.getElementById('llSup2').textContent = f2(s2);
-        generateSignal({price: newPrice, changePercent: chgPct, levels: {pivot: pivot.toFixed(2), res1: r1.toFixed(2), sup1: s1.toFixed(2)}, indicators: {}});
-    } catch(e){}
+if(!state.currentSymbol)return;
+try{
+var sym=YAHOO_MAP[state.currentSymbol]||state.currentSymbol;
+var yUrl='https://query2.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?interval=1m&range=1d&_='+Date.now();
+var res=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(yUrl));
+if(!res.ok)return;
+var data=await res.json();
+var result=data&&data.chart&&data.chart.result&&data.chart.result[0];
+if(!result)return;
+var meta=result.meta,newPrice=meta.regularMarketPrice;
+if(!newPrice)return;
+var prevClose=meta.chartPreviousClose||meta.previousClose||newPrice;
+var chg=newPrice-prevClose,chgPct=prevClose?(chg/prevClose*100):0;
+var priceEl=document.getElementById('priceCurrent');
+if(rtLastPrice!==null&&newPrice!==rtLastPrice)flashEl(priceEl,newPrice-rtLastPrice);
+rtLastPrice=newPrice;
+priceEl.textContent='$'+newPrice.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+var isUp=chg>=0,ce=document.getElementById('priceChange');
+ce.textContent=(isUp?'+':'')+chg.toFixed(2)+' ('+(isUp?'+':'')+chgPct.toFixed(2)+'%)';
+ce.className='price-change '+(isUp?'up':'down');
+var H=meta.regularMarketDayHigh||newPrice,Lo=meta.regularMarketDayLow||newPrice;
+document.getElementById('statHigh').textContent='$'+H.toFixed(2);
+document.getElementById('statLow').textContent='$'+Lo.toFixed(2);
+if(meta.regularMarketVolume){
+var v=meta.regularMarketVolume;
+document.getElementById('statVol').textContent=v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
 }
-
-// ==========================================
-// Options Flow - باستخدام Tradier API
-// ==========================================
-var ofActiveFilter = 'all';
-var ofActiveSymbol = 'ALL';
-var ofRealData = [];
-
-function ofFmtPrem(v){ if(v >= 1e6) return '$' + (v/1e6).toFixed(1) + 'M'; if(v >= 1e3) return '$' + (v/1e3).toFixed(0) + 'K'; return '$' + v; }
-
-function ofCalcStats(data) {
-    var totalCalls = 0, totalPuts = 0;
-    data.forEach(function(d){ totalCalls += d.callCount || 0; totalPuts += d.putCount || 0; });
-    var total = totalCalls + totalPuts;
-    var bullPct = total ? Math.round(totalCalls / total * 100) : 50;
-    
-    var sentFill = document.getElementById('ofSentFill');
-    if(sentFill) {
-        sentFill.style.width = bullPct + '%';
-        sentFill.style.background = bullPct > 55 ? 'linear-gradient(90deg,#10D9A3,#059669)' : bullPct < 45 ? 'linear-gradient(90deg,#F75555,#DC2626)' : 'linear-gradient(90deg,#D4AF37,#B8860B)';
+var pivot=(H+Lo+newPrice)/3,r1=2*pivot-Lo,r2=pivot+(H-Lo),s1=2*pivot-H,s2=pivot-(H-Lo);
+var f2=function(v){return'$'+v.toFixed(2);};
+document.getElementById('llRes2').textContent=f2(r2);document.getElementById('llRes1').textContent=f2(r1);
+document.getElementById('llPivot').textContent=f2(pivot);document.getElementById('llSup1').textContent=f2(s1);document.getElementById('llSup2').textContent=f2(s2);
+generateSignal({price:newPrice,changePercent:chgPct,levels:{pivot:pivot.toFixed(2),res1:r1.toFixed(2),sup1:s1.toFixed(2)},indicators:{}});
+}catch(e){}
+}
+function startRealTime(){
+rtLastPrice=null;rtRunning=true;
+if(rtInterval)clearInterval(rtInterval);
+document.getElementById('rtBadge').style.display='inline-flex';
+function scheduleNext(){if(!rtRunning)return;rtInterval=setTimeout(function(){rtUpdate().then(scheduleNext).catch(scheduleNext);},10000);}
+rtUpdate().then(scheduleNext).catch(scheduleNext);
+}
+function renderAnalysisOptionsFlow(of){
+var el=document.getElementById('analysisOptionsFlow');
+if(!el||!of)return;
+el.style.display='block';
+var sym=of.symbol||state.currentSymbol||'—';
+var isCall=of.flowSignal==='CALL'||of.sentimentSignal==='CALL';
+var isBear=of.flowSignal==='PUT'||of.sentimentSignal==='PUT';
+var badgeColor=isCall?'rgba(16,217,163,0.15)':isBear?'rgba(247,85,85,0.15)':'rgba(56,189,248,0.1)';
+var badgeTextColor=isCall?'#10D9A3':isBear?'#F75555':'#38BDF8';
+var badgeLabel=isCall?'🟢 CALL صعودي':isBear?'🔴 PUT هبوطي':'⚪ محايد';
+document.getElementById('aofSymLabel').textContent='Massive API · '+sym;
+var badge=document.getElementById('aofSignalBadge');
+badge.textContent=badgeLabel;badge.style.background=badgeColor;badge.style.color=badgeTextColor;
+document.getElementById('aofPCRatio').textContent=of.pcRatio||'—';
+document.getElementById('aofPCRatio').style.color=parseFloat(of.pcRatio)<0.7?'#10D9A3':parseFloat(of.pcRatio)>1.3?'#F75555':'#D4AF37';
+document.getElementById('aofCalls').textContent=of.callCount||'—';
+document.getElementById('aofPuts').textContent=of.putCount||'—';
+var callPct=of.callPct||50;
+document.getElementById('aofBar').style.width=callPct+'%';
+document.getElementById('aofBar').style.background=callPct>55?'linear-gradient(90deg,#10D9A3,#059669)':callPct<45?'linear-gradient(90deg,#F75555,#DC2626)':'linear-gradient(90deg,#D4AF37,#B8860B)';
+document.getElementById('aofCallPct').textContent='CALL '+callPct+'%';
+}
+// ✅ FIXED v2: loadAnalysisOptionsFlow — action=symbol للرمز المحدد مباشرة
+async function loadAnalysisOptionsFlow(sym){
+var el=document.getElementById('analysisOptionsFlow');
+if(!el)return;
+try{
+var mapped={'US500':'SPY','NDX':'QQQ','DJI':'DIA','XAUUSD':'GLD','SPX':'SPX'};
+var apiSym=mapped[sym]||sym;
+// أولاً: جلب بيانات الرمز المحدد مباشرة
+var res=await fetch('/api/options-flow?action=symbol&symbol='+apiSym+'&_='+Date.now(),{cache:'no-store'});
+var d=await res.json();
+if(d.ok&&d.data){
+  renderAnalysisOptionsFlow(d.data);
+  return;
+}
+// fallback: جرب flow العام وابحث عن الرمز
+var res2=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
+var d2=await res2.json();
+if(d2.ok&&d2.data&&d2.data.length){
+  var item=d2.data.find(function(x){return x.symbol===apiSym;})||null;
+  if(item)renderAnalysisOptionsFlow(item);
+}
+}catch(e){}
+}
+async function loadSymbol(symbol){
+state.currentSymbol=symbol.toUpperCase();
+p2d={i:[],c:[],n:[]};
+showLoading(true,'جاري جلب البيانات من الخادم...');
+try{
+var res=await fetch('/api/analyze?symbol='+state.currentSymbol+'&_='+Date.now(),{cache:'no-store'});
+if(!res.ok)throw new Error('خطأ '+res.status);
+var data=await res.json();
+if(data.error)throw new Error(data.message||data.error);
+state.lastData=data;
+document.getElementById('symbolSection').classList.remove('hidden');
+renderSymbol(data);renderRecommendation(data.decision||{});renderLevels(data);renderHeatmap(data);
+document.getElementById('methodologyContainer').innerHTML='';
+renderMethodologies(data.methodologies||[]);
+renderRisk(data.risk);
+renderSmartMoneyLinks(state.currentSymbol);
+renderWyckoff(data);
+if(data.liquidationZones)renderLiquidationZones(data.liquidationZones);
+setTimeout(function(){renderTVChart(state.currentSymbol,state.currentTF);},600);updateLiveLevels(data);generateSignal(data);
+if(data.mtfSignal)renderMTF(data.mtfSignal);if(data.riskReward)renderRR(data.riskReward);
+document.getElementById('analysisOptionsFlow').style.display='none';
+loadAnalysisOptionsFlow(state.currentSymbol);
+setTimeout(function(){document.getElementById('symbolSection').scrollIntoView({behavior:'smooth',block:'start'});},200);
+showToast('تم تحليل '+state.currentSymbol+' ✓','success');
+startRealTime();
+}catch(e){showToast('فشل: '+(e.message||'خطأ'),'error');}
+finally{showLoading(false);}
+}
+var alertSymbols=JSON.parse(localStorage.getItem('tih_symbols')||'["AAPL","NVDA","BTC"]');
+var alertInterval=null,alertActive=false;
+function renderAlertChips(){
+document.getElementById('alertChips').innerHTML=alertSymbols.map(function(s){
+return'<div class="wchip"><span style="font-weight:700">'+s+'</span><span class="wchip-x" onclick="removeAlertSym(\''+s+'\')">✕</span></div>';
+}).join('');
+}
+function addAlertSym(){
+var val=document.getElementById('alertSymInput').value.trim().toUpperCase();
+if(!val||alertSymbols.indexOf(val)>=0)return;
+alertSymbols.push(val);localStorage.setItem('tih_symbols',JSON.stringify(alertSymbols));
+renderAlertChips();document.getElementById('alertSymInput').value='';
+}
+function removeAlertSym(s){
+alertSymbols=alertSymbols.filter(function(x){return x!==s;});
+localStorage.setItem('tih_symbols',JSON.stringify(alertSymbols));renderAlertChips();
+}
+function openAlertModal(){renderAlertChips();document.getElementById('alertModal').classList.remove('hidden');}
+function closeAlertModal(){document.getElementById('alertModal').classList.add('hidden');startAlertMonitor();}
+async function testAlert(){
+var btn=document.querySelector('.alert-sheet .alert-btn.primary');
+btn.textContent='⏳ جاري الإرسال...';
+try{var r=await fetch('/api/alert?action=test');var d=await r.json();btn.textContent=d.ok?'✅ تم الإرسال!':'❌ فشل';}
+catch(e){btn.textContent='❌ خطأ';}
+setTimeout(function(){btn.textContent='📨 إرسال رسالة تجريبية';},3000);
+}
+async function checkAlerts(force){
+var btn=document.getElementById('checkNowBtn');
+if(!btn)return;
+btn.textContent='⏳';btn.disabled=true;
+var forceParam=force?'&force=1':'';
+try{
+var r1=await fetch('/api/alert-indices'+forceParam);
+var d1=await r1.json();
+var r2=await fetch('/api/alert-stocks'+forceParam);
+var d2=await r2.json();
+var total=(d1.newAlerts||0)+(d2.newAlerts||0);
+if(total>0)showToast('📨 '+total+' إشارة على Telegram!','success');
+else showToast('✅ تم الفحص — لا إشارات جديدة','');
+}catch(e){showToast('❌ خطأ في الفحص','error');}
+btn.textContent='⚡';btn.disabled=false;
+}
+function startAlertMonitor(){
+if(alertActive)return;
+alertActive=true;localStorage.setItem('tih_alerts_active','1');
+var btn=document.getElementById('alertMainBtn'),chk=document.getElementById('checkNowBtn');
+if(btn)btn.textContent='🔔 تنبيهات مفعّلة ✅';
+if(chk)chk.style.display='flex';
+if(alertInterval)clearInterval(alertInterval);
+alertInterval=setInterval(checkAlerts,5*60*1000);
+}
+var macroData={calendar:[],released:[]},macroFilterActive='all';
+var MACRO_EVENTS=[
+{name:'NFP',nameAr:'الوظائف خارج الزراعة',impact:'high',asset:'USD/أسهم/مؤشرات'},
+{name:'CPI',nameAr:'مؤشر أسعار المستهلك',impact:'high',asset:'USD/ذهب/أسهم'},
+{name:'FOMC',nameAr:'قرار الفيدرالي',impact:'high',asset:'جميع الأسواق'},
+{name:'GDP',nameAr:'الناتج المحلي الإجمالي',impact:'high',asset:'USD/أسهم'},
+{name:'PCE',nameAr:'مؤشر نفقات الاستهلاك',impact:'high',asset:'USD/ذهب'},
+{name:'Retail Sales',nameAr:'مبيعات التجزئة',impact:'high',asset:'USD/أسهم'},
+{name:'Jobless Claims',nameAr:'طلبات البطالة الأسبوعية',impact:'medium',asset:'USD/أسهم'}
+];
+var MARKET_IMPACT_RULES={
+'NFP':function(a,f,p){var b=a-f;if(b>100)return{dir:'bull',strength:2,label:'🟢🟢 صعود قوي',reason:'وظائف أقوى من التوقعات بكثير → أسهم ترتفع'};if(b>30)return{dir:'bull',strength:1,label:'🟢 صعود متوسط',reason:'وظائف أفضل من التوقعات'};if(b>-30)return{dir:'neutral',strength:0,label:'⚪ تأثير لحظي فقط',reason:'قريب من التوقعات'};if(b>-100)return{dir:'bear',strength:1,label:'🔴 هبوط متوسط',reason:'وظائف أقل من التوقعات'};return{dir:'bear',strength:2,label:'🔴🔴 هبوط قوي',reason:'وظائف أضعف بكثير → أسهم تهبط'};},
+'CPI':function(a,f,p){var b=a-f;if(b>0.3)return{dir:'bear',strength:2,label:'🔴🔴 هبوط قوي',reason:'تضخم أعلى → الفيد سيرفع الفائدة → أسهم تهبط'};if(b>0.1)return{dir:'bear',strength:1,label:'🔴 هبوط متوسط',reason:'تضخم أعلى قليلاً'};if(b>-0.1)return{dir:'neutral',strength:0,label:'⚪ تأثير لحظي فقط',reason:'قريب من التوقعات'};if(b>-0.3)return{dir:'bull',strength:1,label:'🟢 صعود متوسط',reason:'تضخم أقل → الفيد قد يخفف'};return{dir:'bull',strength:2,label:'🟢🟢 صعود قوي',reason:'تضخم أقل بكثير → توقعات تخفيض الفائدة'};},
+'default':function(a,f,p){var b=a-f,pct=f?(b/Math.abs(f))*100:0;if(pct>10)return{dir:'bull',strength:2,label:'🟢🟢 صعود قوي',reason:'أفضل بكثير من التوقعات'};if(pct>3)return{dir:'bull',strength:1,label:'🟢 صعود متوسط',reason:'أفضل من التوقعات'};if(pct>-3)return{dir:'neutral',strength:0,label:'⚪ تأثير لحظي فقط',reason:'قريب من التوقعات'};if(pct>-10)return{dir:'bear',strength:1,label:'🔴 هبوط متوسط',reason:'أضعف من التوقعات'};return{dir:'bear',strength:2,label:'🔴🔴 هبوط قوي',reason:'أضعف بكثير من التوقعات'};}
+};
+function getMarketImpact(n,a,f,p){var fn=MARKET_IMPACT_RULES[n]||MARKET_IMPACT_RULES['default'];try{return fn(parseFloat(a),parseFloat(f),parseFloat(p));}catch(e){return{dir:'neutral',strength:0,label:'⚪ غير محدد',reason:'بيانات غير كافية'};}}
+function impactColor(i){return i==='high'?'#F75555':i==='medium'?'#F59E0B':'#64748B';}
+function impactLabel(i){return i==='high'?'🔴 عالٍ':i==='medium'?'🟡 متوسط':'⚪ منخفض';}
+function macroFilter(el,f){
+document.querySelectorAll('#macroFilter .fchip').forEach(function(c){c.classList.remove('on');});
+el.classList.add('on');macroFilterActive=f;
+renderMacroCalendar();renderMacroReleased();
+}
+function renderMacroCalendar(){
+if(!macroData.calendar.length){loadMacroData();return;}
+var d=macroFilterActive==='all'?macroData.calendar:macroData.calendar.filter(function(e){return e.impact===macroFilterActive;});
+if(!d.length){document.getElementById('macroCalendar').innerHTML='<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">لا توجد أحداث</div>';return;}
+document.getElementById('macroCalendar').innerHTML=d.map(function(e){
+var ic=impactColor(e.impact);
+return'<div style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--border-subtle)"><div style="width:4px;border-radius:2px;background:'+ic+';align-self:stretch;flex-shrink:0"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-size:13px;font-weight:700">'+e.nameAr+'</div><span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:'+ic+'22;color:'+ic+'">'+impactLabel(e.impact)+'</span></div><div style="display:flex;gap:12px;font-size:11px;color:var(--text-muted);font-family:monospace"><span>⏰ '+e.date+' '+e.time+'</span><span>📈 '+e.asset+'</span></div>'+(e.forecast?'<div style="margin-top:5px;display:flex;gap:8px;font-size:11px;font-family:monospace"><span style="color:#64748B">توقعات: <span style="color:var(--text-primary);font-weight:700">'+e.forecast+'</span></span><span style="color:#64748B">سابق: <span style="color:var(--text-secondary)">'+e.prev+'</span></span></div>':'')+(e.timeLeft?'<div style="margin-top:4px;font-size:10px;color:var(--gold)">⏳ '+e.timeLeft+'</div>':'')+'</div></div>';
+}).join('');
+}
+function renderMacroReleased(){
+if(!macroData.released.length)return;
+var d=macroFilterActive==='all'?macroData.released:macroData.released.filter(function(e){return e.impact===macroFilterActive;});
+if(!d.length){document.getElementById('macroReleased').innerHTML='<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">لا توجد بيانات</div>';return;}
+document.getElementById('macroReleased').innerHTML=d.map(function(e){
+var mi=getMarketImpact(e.name,e.actual,e.forecast,e.prev);
+var mc=mi.dir==='bull'?'#10D9A3':mi.dir==='bear'?'#F75555':'#64748B';
+var beat=parseFloat(e.actual)>parseFloat(e.forecast);
+var ic=impactColor(e.impact);
+return'<div style="padding:14px 0;border-bottom:1px solid var(--border-subtle)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:700">'+e.nameAr+'</div><div style="font-size:10px;color:var(--text-muted);font-family:monospace;margin-top:2px">'+e.date+' · '+e.asset+'</div></div><span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:'+ic+'22;color:'+ic+'">'+impactLabel(e.impact)+'</span></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px"><div style="background:var(--bg-elevated);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-muted);margin-bottom:3px">الفعلي</div><div style="font-family:monospace;font-size:14px;font-weight:700;color:'+(beat?'#10D9A3':'#F75555')+'">'+e.actual+'</div></div><div style="background:var(--bg-elevated);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-muted);margin-bottom:3px">التوقعات</div><div style="font-family:monospace;font-size:14px;font-weight:700">'+e.forecast+'</div></div><div style="background:var(--bg-elevated);border-radius:8px;padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-muted);margin-bottom:3px">السابق</div><div style="font-family:monospace;font-size:14px;font-weight:700;color:var(--text-muted)">'+e.prev+'</div></div></div><div style="background:'+mc+'18;border:1px solid '+mc+'44;border-radius:10px;padding:10px 12px"><div style="font-size:13px;font-weight:700;color:'+mc+';margin-bottom:4px">'+mi.label+'</div><div style="font-size:11px;color:var(--text-secondary);line-height:1.5">'+mi.reason+'</div></div></div>';
+}).join('');
+}
+async function loadMacroData(){
+document.getElementById('macroCalendar').innerHTML=skHTML();
+document.getElementById('macroReleased').innerHTML=skHTML();
+try{
+var url='https://api.allorigins.win/raw?url='+encodeURIComponent('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+var res=await fetch(url);var raw=await res.json();
+var now=new Date();
+macroData.calendar=[];macroData.released=[];
+(raw||[]).forEach(function(e){
+if(!e.title)return;
+var impact=e.impact==='High'?'high':e.impact==='Medium'?'medium':'low';
+var eventDate=new Date(e.date);
+var dateStr=eventDate.toLocaleDateString('ar-SA',{weekday:'short',month:'short',day:'numeric',timeZone:'Asia/Riyadh'});
+var timeStr=eventDate.toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'});
+var knownEvent=MACRO_EVENTS.find(function(m){return e.title.indexOf(m.name)>=0;});
+var nameAr=knownEvent?knownEvent.nameAr:e.title;
+var asset=knownEvent?knownEvent.asset:'USD/أسهم';
+var item={name:e.title,nameAr:nameAr,impact:impact,date:dateStr,time:timeStr,asset:asset,forecast:e.forecast||'—',prev:e.previous||'—',actual:e.actual||null,ts:eventDate.getTime()};
+var diff=eventDate.getTime()-now.getTime();
+if(diff>0){var h=Math.floor(diff/3600000),m=Math.floor((diff%3600000)/60000);item.timeLeft=h>0?'بعد '+h+' ساعة '+m+' دقيقة':'بعد '+m+' دقيقة';}
+if(item.actual&&eventDate<now){macroData.released.unshift(item);}
+else if(eventDate>=now||diff>-3600000){macroData.calendar.push(item);}
+});
+macroData.calendar.sort(function(a,b){return a.ts-b.ts;});
+if(!macroData.calendar.length&&!macroData.released.length)throw new Error('no data');
+}catch(e){macroData.calendar=getDemoCalendar();macroData.released=getDemoReleased();}
+renderMacroCalendar();renderMacroReleased();
+}
+function getDemoCalendar(){
+var now=new Date();
+var days=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+return[
+{name:'CPI',nameAr:'مؤشر أسعار المستهلك',impact:'high',date:days[(now.getDay()+1)%7]+' القادم',time:'15:30',asset:'USD/ذهب/أسهم',forecast:'3.4%',prev:'3.5%',actual:null,timeLeft:'غداً الساعة 3:30 م'},
+{name:'NFP',nameAr:'الوظائف خارج الزراعة',impact:'high',date:'الجمعة',time:'15:30',asset:'USD/أسهم/مؤشرات',forecast:'175K',prev:'165K',actual:null,timeLeft:'هذا الجمعة'},
+{name:'FOMC',nameAr:'محضر الفيدرالي',impact:'high',date:'الأربعاء القادم',time:'21:00',asset:'جميع الأسواق',forecast:'—',prev:'—',actual:null,timeLeft:'الأسبوع القادم'}
+];
+}
+function getDemoReleased(){
+return[
+{name:'PCE',nameAr:'مؤشر نفقات الاستهلاك',impact:'high',date:'الأسبوع الماضي',asset:'USD/ذهب',actual:'2.7',forecast:'2.6',prev:'2.8'},
+{name:'GDP',nameAr:'الناتج المحلي الإجمالي',impact:'high',date:'الشهر الماضي',asset:'USD/أسهم',actual:'1.6',forecast:'2.4',prev:'3.4'},
+{name:'CPI',nameAr:'مؤشر أسعار المستهلك',impact:'high',date:'الشهر الماضي',asset:'USD/ذهب/أسهم',actual:'3.5',forecast:'3.4',prev:'3.2'},
+{name:'NFP',nameAr:'الوظائف خارج الزراعة',impact:'high',date:'الشهر الماضي',asset:'USD/أسهم/مؤشرات',actual:'303',forecast:'214',prev:'270'}
+];
+}
+function loadPerformance(){
+fetch('/api/performance').then(function(r){return r.json();}).then(function(d){
+if(d.error)return;
+var wr=d.winRate||0;
+document.getElementById('perfWinRate').style.color=wr>=60?'var(--bull)':wr>=45?'#F59E0B':'var(--bear)';
+document.getElementById('perfWinRate').textContent=wr+'%';
+document.getElementById('perfTotalR').style.color=d.totalR>=0?'var(--bull)':'var(--bear)';
+document.getElementById('perfTotalR').textContent=(d.totalR>0?'+':'')+d.totalR+'R';
+document.getElementById('perfTotal').textContent=d.total||0;
+document.getElementById('perfActive').textContent=d.active||0;
+var breakdown=document.getElementById('perfBreakdown');
+if(breakdown){
+var idxWR=d.indices&&d.indices.total>0?Math.round((d.indices.wins/d.indices.total)*100):0;
+var stkWR=d.stocks&&d.stocks.total>0?Math.round((d.stocks.wins/d.stocks.total)*100):0;
+breakdown.innerHTML=
+'<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--bg-elevated);border-radius:10px;margin-bottom:6px"><span style="font-size:13px">📊 المؤشرات</span><span style="font-family:monospace;font-size:13px">'+(d.indices?d.indices.wins+'/'+d.indices.total+' — '+idxWR+'% — '+(d.indices.totalR>=0?'+':'')+d.indices.totalR+'R':'—')+'</span></div>'+
+'<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--bg-elevated);border-radius:10px"><span style="font-size:13px">📈 الأسهم</span><span style="font-family:monospace;font-size:13px">'+(d.stocks?d.stocks.wins+'/'+d.stocks.total+' — '+stkWR+'% — '+(d.stocks.totalR>=0?'+':'')+d.stocks.totalR+'R':'—')+'</span></div>';
+}
+}).catch(function(){});
+}
+function requestPerfReport(){
+fetch('/api/performance?report=1').then(function(){showToast('تم إرسال التقرير ✓','success');}).catch(function(){});
+}
+function runBacktest(){
+var days=document.getElementById('btDays').value;
+var btn=document.getElementById('btBtn');
+btn.textContent='⏳ جاري...';btn.disabled=true;
+fetch('/api/backtest?days='+days).then(function(r){return r.json();}).then(function(d){
+if(d.summary){
+document.getElementById('btWinRate').textContent=d.summary.winRate+'%';
+document.getElementById('btWinRate').style.color=parseFloat(d.summary.winRate)>=50?'var(--bull)':'var(--bear)';
+document.getElementById('btTotalR').textContent=(d.summary.totalR>0?'+':'')+d.summary.totalR+'R';
+document.getElementById('btTotalR').style.color=d.summary.totalR>=0?'var(--bull)':'var(--bear)';
+document.getElementById('btTotal').textContent=d.summary.total;
+document.getElementById('btPeriod').textContent=days+' يوم';
+}
+if(d.results){
+document.getElementById('btResults').innerHTML=d.results.map(function(r){
+return'<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--bg-elevated);border-radius:8px;margin-bottom:6px"><div><div style="font-family:monospace;font-size:13px;font-weight:700">'+r.symbol+'</div><div style="font-size:10px;color:var(--text-muted)">'+r.signals+' إشارة</div></div><div style="text-align:left"><div style="font-family:monospace;font-size:13px;font-weight:700;color:'+(r.totalR>=0?'var(--bull)':'var(--bear)')+'">'+(r.totalR>=0?'+':'')+r.totalR+'R</div><div style="font-size:10px;color:var(--text-muted)">WR '+r.winRate+'%</div></div></div>';
+}).join('');
+}
+btn.textContent='▶ تشغيل';btn.disabled=false;
+}).catch(function(){btn.textContent='▶ تشغيل';btn.disabled=false;});
+}
+var ofActiveFilter='all',ofActiveSymbol='ALL';
+var ofRealData=[];
+function ofFmtPrem(v){if(v>=1e6)return'$'+(v/1e6).toFixed(1)+'M';if(v>=1e3)return'$'+(v/1e3).toFixed(0)+'K';return'$'+v;}
+function ofCalcStats(data){
+  var totalCalls=0,totalPuts=0;
+  data.forEach(function(d){totalCalls+=d.callCount||0;totalPuts+=d.putCount||0;});
+  var total=totalCalls+totalPuts;
+  var bullPct=total?Math.round(totalCalls/total*100):50;
+  document.getElementById('ofSentFill').style.width=bullPct+'%';
+  document.getElementById('ofSentFill').style.background=bullPct>55?'linear-gradient(90deg,#10D9A3,#059669)':bullPct<45?'linear-gradient(90deg,#F75555,#DC2626)':'linear-gradient(90deg,#D4AF37,#B8860B)';
+  document.getElementById('ofSentLabel').textContent=bullPct>55?'BULLISH '+bullPct+'%':bullPct<45?'BEARISH '+(100-bullPct)+'%':'NEUTRAL '+bullPct+'%';
+  document.getElementById('ofSentLabel').style.color=bullPct>55?'#10D9A3':bullPct<45?'#F75555':'#D4AF37';
+  var avgPC=data.length?data.reduce(function(s,d){return s+parseFloat(d.pcRatio||1);},0)/data.length:1;
+  document.getElementById('ofTotalPrem').textContent=avgPC.toFixed(2);
+  document.getElementById('ofSweeps').textContent=totalCalls;
+  document.getElementById('ofBlocks').textContent=totalPuts;
+}
+function ofRenderReal(data){
+  if(!data||!data.length){
+    document.getElementById('ofList').innerHTML='<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">جاري التحميل...</div>';
+    return;
+  }
+  ofCalcStats(data);
+  var filtered=ofActiveSymbol==='ALL'?data:data.filter(function(d){return d.symbol===ofActiveSymbol;});
+  if(!filtered.length)filtered=data;
+  var html='';
+  filtered.forEach(function(d){
+    var isCall=d.sentimentSignal==='CALL';
+    var cc=isCall?'#10D9A3':'#F75555';
+    var cbg=isCall?'rgba(16,217,163,0.06)':'rgba(247,85,85,0.06)';
+    var cBorder=isCall?'rgba(16,217,163,0.25)':'rgba(247,85,85,0.25)';
+    var pcColor=parseFloat(d.pcRatio)<0.7?'#10D9A3':parseFloat(d.pcRatio)>1.3?'#F75555':'#D4AF37';
+    html+='<div style="padding:14px;border-bottom:1px solid var(--border-subtle);background:'+cbg+';border-right:3px solid '+cBorder+'">';
+    html+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">';
+    html+='<div style="display:flex;align-items:center;gap:8px">';
+    html+='<span style="font-family:monospace;font-size:16px;font-weight:700;color:'+cc+'">'+d.symbol+'</span>';
+    html+='<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:5px;font-family:monospace;background:'+(isCall?'rgba(16,217,163,0.15)':'rgba(247,85,85,0.15)')+';color:'+cc+'">'+(isCall?'CALL':'PUT')+'</span>';
+    html+='<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:rgba(56,189,248,0.1);color:#38BDF8;font-family:monospace">'+d.sentimentAr+'</span>';
+    html+='</div>';
+    html+='<div style="text-align:left"><div style="font-family:monospace;font-size:14px;font-weight:700;color:'+pcColor+'">P/C '+d.pcRatio+'</div></div>';
+    html+='</div>';
+    html+='<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">';
+    html+='<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#10D9A3;font-family:monospace;margin-bottom:2px">CALLS</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#10D9A3">'+d.callCount+'</div></div>';
+    html+='<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#F75555;font-family:monospace;margin-bottom:2px">PUTS</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#F75555">'+d.putCount+'</div></div>';
+    html+='<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">CALL%</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:'+cc+'">'+d.callPct+'%</div></div>';
+    html+='<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">Avg IV</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#D4AF37">'+(d.avgIV?d.avgIV+'%':'—')+'</div></div>';
+    html+='</div>';
+    if(d.topCalls&&d.topCalls.length){
+      html+='<div style="margin-bottom:6px"><div style="font-size:10px;color:#10D9A3;font-family:monospace;margin-bottom:4px">🟢 أعلى CALL OI</div>';
+      html+=d.topCalls.slice(0,3).map(function(c){
+        return'<div style="display:flex;justify-content:space-between;padding:4px 8px;background:rgba(16,217,163,0.05);border-radius:4px;margin-bottom:2px;font-size:10px;font-family:monospace"><span style="color:var(--text-secondary)">Strike $'+c.strike+'</span><span style="color:var(--text-muted)">'+c.exp+'</span><span style="color:#10D9A3">OI: '+c.oi.toLocaleString()+'</span><span style="color:#D4AF37">IV: '+c.iv+'</span></div>';
+      }).join('');
+      html+='</div>';
     }
-    
-    var sentLabel = document.getElementById('ofSentLabel');
-    if(sentLabel) {
-        sentLabel.textContent = bullPct > 55 ? 'BULLISH ' + bullPct + '%' : bullPct < 45 ? 'BEARISH ' + (100 - bullPct) + '%' : 'NEUTRAL ' + bullPct + '%';
-        sentLabel.style.color = bullPct > 55 ? '#10D9A3' : bullPct < 45 ? '#F75555' : '#D4AF37';
+    if(d.topPuts&&d.topPuts.length){
+      html+='<div><div style="font-size:10px;color:#F75555;font-family:monospace;margin-bottom:4px">🔴 أعلى PUT OI</div>';
+      html+=d.topPuts.slice(0,3).map(function(c){
+        return'<div style="display:flex;justify-content:space-between;padding:4px 8px;background:rgba(247,85,85,0.05);border-radius:4px;margin-bottom:2px;font-size:10px;font-family:monospace"><span style="color:var(--text-secondary)">Strike $'+c.strike+'</span><span style="color:var(--text-muted)">'+c.exp+'</span><span style="color:#F75555">OI: '+c.oi.toLocaleString()+'</span><span style="color:#D4AF37">IV: '+c.iv+'</span></div>';
+      }).join('');
+      html+='</div>';
     }
-    
-    var avgPC = data.length ? data.reduce(function(s, d){ return s + parseFloat(d.pcRatio || 1); }, 0) / data.length : 1;
-    var premEl = document.getElementById('ofTotalPrem');
-    if(premEl) premEl.textContent = avgPC.toFixed(2);
-    
-    var sweepsEl = document.getElementById('ofSweeps');
-    if(sweepsEl) sweepsEl.textContent = totalCalls;
-    
-    var blocksEl = document.getElementById('ofBlocks');
-    if(blocksEl) blocksEl.textContent = totalPuts;
+    html+='<div style="margin-top:6px;font-size:9px;color:var(--text-faint);font-family:monospace">أقرب انتهاء: '+d.nearExp+'</div>';
+    html+='</div>';
+  });
+  document.getElementById('ofList').innerHTML=html;
 }
-
-function ofRenderReal(data) {
-    var container = document.getElementById('ofList');
-    if(!container) return;
-    
-    if(!data || !data.length) {
-        container.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">لا توجد بيانات</div>';
-        return;
-    }
-    
-    ofCalcStats(data);
-    
-    var filtered = ofActiveSymbol === 'ALL' ? data : data.filter(function(d){ return d.symbol === ofActiveSymbol; });
-    if(!filtered.length) filtered = data;
-    
-    var html = '';
-    filtered.forEach(function(d) {
-        var isCall = d.sentimentSignal === 'CALL';
-        var cc = isCall ? '#10D9A3' : '#F75555';
-        var cbg = isCall ? 'rgba(16,217,163,0.06)' : 'rgba(247,85,85,0.06)';
-        var cBorder = isCall ? 'rgba(16,217,163,0.25)' : 'rgba(247,85,85,0.25)';
-        var pcColor = parseFloat(d.pcRatio) < 0.7 ? '#10D9A3' : parseFloat(d.pcRatio) > 1.3 ? '#F75555' : '#D4AF37';
-        var sourceBadge = d.source ? '<span style="font-size:8px;padding:2px 6px;border-radius:3px;background:rgba(16,217,163,0.1);color:#10D9A3;font-family:monospace">' + d.source + '</span>' : '';
-        
-        html += '<div style="padding:14px;border-bottom:1px solid var(--border-subtle);background:' + cbg + ';border-right:3px solid ' + cBorder + '">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">';
-        html += '<div style="display:flex;align-items:center;gap:8px">';
-        html += '<span style="font-family:monospace;font-size:16px;font-weight:700;color:' + cc + '">' + (d.symbol || 'SPY') + '</span>';
-        html += '<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:5px;font-family:monospace;background:' + (isCall ? 'rgba(16,217,163,0.15)' : 'rgba(247,85,85,0.15)') + ';color:' + cc + '">' + (isCall ? 'CALL' : 'PUT') + '</span>';
-        html += '<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:rgba(56,189,248,0.1);color:#38BDF8;font-family:monospace">' + (d.sentimentAr || 'محايد') + '</span>';
-        html += sourceBadge;
-        html += '</div>';
-        html += '<div style="text-align:left"><div style="font-family:monospace;font-size:14px;font-weight:700;color:' + pcColor + '">P/C ' + (d.pcRatio || '—') + '</div></div>';
-        html += '</div>';
-        html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">';
-        html += '<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#10D9A3;font-family:monospace;margin-bottom:2px">CALLS</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#10D9A3">' + (d.callCount || 0).toLocaleString() + '</div></div>';
-        html += '<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#F75555;font-family:monospace;margin-bottom:2px">PUTS</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#F75555">' + (d.putCount || 0).toLocaleString() + '</div></div>';
-        html += '<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">CALL%</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:' + cc + '">' + (d.callPct || 50) + '%</div></div>';
-        html += '<div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">Avg IV</div><div style="font-family:monospace;font-size:13px;font-weight:700;color:#D4AF37">' + (d.avgIV ? d.avgIV + '%' : '—') + '</div></div>';
-        html += '</div>';
-        if (d.topCalls && d.topCalls.length) {
-            html += '<div style="margin-bottom:6px"><div style="font-size:10px;color:#10D9A3;font-family:monospace;margin-bottom:4px">🟢 أعلى CALL OI</div>';
-            html += d.topCalls.slice(0, 3).map(function(c) {
-                return '<div style="display:flex;justify-content:space-between;padding:4px 8px;background:rgba(16,217,163,0.05);border-radius:4px;margin-bottom:2px;font-size:10px;font-family:monospace"><span style="color:var(--text-secondary)">Strike $' + c.strike + '</span><span style="color:var(--text-muted)">' + (c.exp || '—') + '</span><span style="color:#10D9A3">OI: ' + (c.oi || 0).toLocaleString() + '</span></div>';
-            }).join('');
-            html += '</div>';
-        }
-        if (d.topPuts && d.topPuts.length) {
-            html += '<div><div style="font-size:10px;color:#F75555;font-family:monospace;margin-bottom:4px">🔴 أعلى PUT OI</div>';
-            html += d.topPuts.slice(0, 3).map(function(p) {
-                return '<div style="display:flex;justify-content:space-between;padding:4px 8px;background:rgba(247,85,85,0.05);border-radius:4px;margin-bottom:2px;font-size:10px;font-family:monospace"><span style="color:var(--text-secondary)">Strike $' + p.strike + '</span><span style="color:var(--text-muted)">' + (p.exp || '—') + '</span><span style="color:#F75555">OI: ' + (p.oi || 0).toLocaleString() + '</span></div>';
-            }).join('');
-            html += '</div>';
-        }
-        html += '</div>';
-    });
-    
-    container.innerHTML = html;
+function ofFilter(el,f){document.querySelectorAll('#ofFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveFilter=f;if(ofRealData.length)ofRenderReal(ofRealData);}
+function ofSymFilter(el,sym){document.querySelectorAll('#ofSymFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveSymbol=sym;if(ofRealData.length)ofRenderReal(ofRealData);}
+async function ofRefresh(){
+var btn=document.getElementById('ofRefreshBtn');
+var badge=document.getElementById('ofDataBadge');
+btn.textContent='⏳';btn.disabled=true;
+try{
+var res=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
+var d=await res.json();
+if(d.ok&&d.data&&d.data.length){
+  ofRealData=d.data;
+  ofRenderReal(ofRealData);
+  if(badge){badge.textContent='✅ Massive API';badge.style.background='rgba(16,217,163,0.1)';badge.style.color='#10D9A3';}
+  showToast('تم تحديث Options Flow ✓','success');
+}else{
+  if(badge)badge.textContent='❌ لا بيانات';
+  showToast('تعذّر جلب البيانات','error');
 }
-
-function ofFilter(el, f) {
-    document.querySelectorAll('#ofFilter .fchip').forEach(function(c){ c.classList.remove('on'); });
-    el.classList.add('on');
-    ofActiveFilter = f;
-    if(ofRealData.length) ofRenderReal(ofRealData);
+}catch(e){
+  if(badge)badge.textContent='❌ خطأ';
+  showToast('خطأ في الاتصال','error');
 }
-
-function ofSymFilter(el, sym) {
-    document.querySelectorAll('#ofSymFilter .fchip').forEach(function(c){ c.classList.remove('on'); });
-    el.classList.add('on');
-    ofActiveSymbol = sym;
-    if(ofRealData.length) ofRenderReal(ofRealData);
+btn.textContent='🔄 تحديث';btn.disabled=false;
 }
-
-async function ofRefresh() {
-    var btn = document.getElementById('ofRefreshBtn');
-    var badge = document.getElementById('ofDataBadge');
-    if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
-    if (badge) { badge.textContent = '⏳ جاري...'; }
-
-    try {
-        var res = await fetch('/api/options-flow?symbol=SPY&_=' + Date.now(), {cache: 'no-store'});
-        var d = await res.json();
-
-        if (d.ok && d.data) {
-            ofRealData = [d.data];
-            ofRenderReal(ofRealData);
-            if (badge) {
-                badge.textContent = '✅ Tradier API';
-                badge.style.background = 'rgba(16,217,163,0.12)';
-                badge.style.color = '#10D9A3';
-                badge.style.border = '1px solid rgba(16,217,163,0.25)';
-                badge.style.borderRadius = '20px';
-                badge.style.padding = '3px 10px';
-                badge.style.fontSize = '11px';
-                badge.style.fontWeight = '700';
-            }
-            showToast('تم تحديث Options Flow ✓', 'success');
-        } else {
-            showToast('❌ ' + (d.error || 'فشل جلب البيانات'), 'error');
-        }
-    } catch (e) {
-        showToast('❌ خطأ في الاتصال', 'error');
-    }
-
-    if (btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
-}
-
-// ==========================================
-// باقي الكود (COT, Watchlist, Backtest, Macro, Performance)
-// ==========================================
-
-var wlSymbols = JSON.parse(localStorage.getItem('tih_watchlist') || '["AAPL","MSFT","NVDA","TSLA","AMZN","GOOGL","META","AMD","AVGO","MRVL","SPX","NDX","DJI","VIX","BTC","ETH","XAUUSD"]');
+var wlSymbols=JSON.parse(localStorage.getItem('tih_watchlist')||'["AAPL","MSFT","NVDA","TSLA","AMZN","GOOGL","META","AMD","AVGO","MRVL","SPX","NDX","DJI","VIX","BTC","ETH","XAUUSD"]');
 function wlRender(){
-  var list = document.getElementById('wlList');
-  var count = document.getElementById('wlCount');
-  if(!list) return;
-  count.textContent = wlSymbols.length + ' رمز';
-  list.innerHTML = wlSymbols.map(function(sym, i){
-    return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg-elevated);border-radius:8px"><span style="font-family:monospace;font-size:13px;font-weight:700;flex:1">'+sym+'</span><button onclick="wlRemove('+i+')" style="background:var(--bear-bg);color:var(--bear);border:none;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer">حذف</button></div>';
-  }).join('');
+var list=document.getElementById('wlList');
+var count=document.getElementById('wlCount');
+if(!list)return;
+count.textContent=wlSymbols.length+' رمز';
+list.innerHTML=wlSymbols.map(function(sym,i){
+return'<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg-elevated);border-radius:8px"><span style="font-family:monospace;font-size:13px;font-weight:700;flex:1">'+sym+'</span><button onclick="wlRemove('+i+')" style="background:var(--bear-bg);color:var(--bear);border:none;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer">حذف</button></div>';
+}).join('');
 }
 function wlAdd(){
-  var val = document.getElementById('wlInput').value.trim().toUpperCase();
-  if(!val || wlSymbols.includes(val)){ document.getElementById('wlInput').value = ''; return; }
-  wlSymbols.push(val);
-  document.getElementById('wlInput').value = '';
-  wlRender();
+var val=document.getElementById('wlInput').value.trim().toUpperCase();
+if(!val||wlSymbols.includes(val)){document.getElementById('wlInput').value='';return;}
+wlSymbols.push(val);document.getElementById('wlInput').value='';wlRender();
 }
-function wlRemove(idx){
-  var sym = wlSymbols[idx];
-  wlSymbols.splice(idx, 1);
-  wlRender();
-  showToast(sym + ' حُذف', '');
-}
+function wlAddQuick(sym){if(!wlSymbols.includes(sym)){wlSymbols.push(sym);wlRender();showToast(sym+' أضيف ✓','success');}}
+function wlRemove(idx){var sym=wlSymbols[idx];wlSymbols.splice(idx,1);wlRender();showToast(sym+' حُذف','');}
 async function wlSave(){
-  localStorage.setItem('tih_watchlist', JSON.stringify(wlSymbols));
-  showToast('✅ تم حفظ القائمة! (' + wlSymbols.length + ' رمز)', 'success');
+localStorage.setItem('tih_watchlist',JSON.stringify(wlSymbols));
+showToast('✅ تم حفظ القائمة! ('+wlSymbols.length+' رمز)','success');
 }
-
-document.getElementById('wlInput') && document.getElementById('wlInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') wlAdd(); });
+document.getElementById('wlInput')&&document.getElementById('wlInput').addEventListener('keydown',function(e){if(e.key==='Enter')wlAdd();});
 document.querySelectorAll('.asset-tab').forEach(function(btn){
-  btn.addEventListener('click', function(){
-    document.querySelectorAll('.asset-tab').forEach(function(b){ b.classList.remove('active'); });
-    btn.classList.add('active');
-    state.currentType = btn.dataset.type;
-    renderQuickSymbols();
-  });
+btn.addEventListener('click',function(){
+document.querySelectorAll('.asset-tab').forEach(function(b){b.classList.remove('active');});
+btn.classList.add('active');
+state.currentType=btn.dataset.type;
+renderQuickSymbols();
 });
-document.getElementById('searchInput').addEventListener('keydown', function(e){
-  if(e.key === 'Enter'){ var v = e.target.value.trim(); if(v) loadSymbol(v); }
+});
+document.getElementById('searchInput').addEventListener('keydown',function(e){
+if(e.key==='Enter'){var v=e.target.value.trim();if(v)loadSymbol(v);}
 });
 document.querySelectorAll('.analysis-tab').forEach(function(btn){
-  btn.addEventListener('click', function(){
-    document.querySelectorAll('.analysis-tab').forEach(function(b){ b.classList.remove('active'); });
-    document.querySelectorAll('.tab-content').forEach(function(c){ c.classList.remove('active'); });
-    btn.classList.add('active');
-    document.querySelector('.tab-content[data-tab="'+btn.dataset.tab+'"]').classList.add('active');
-    var tab = btn.dataset.tab;
-    if(tab === 'chart' && state.currentSymbol) setTimeout(function(){ renderTVChart(state.currentSymbol, state.currentTF); }, 500);
-    if(tab === 'analysis' && state.lastData){
-      document.getElementById('methodologyContainer').innerHTML = '';
-      renderMethodologies(state.lastData.methodologies || []);
-      renderRisk(state.lastData.risk);
-      renderWyckoff(state.lastData);
-      if(state.lastData.liquidationZones) renderLiquidationZones(state.lastData.liquidationZones);
-      if(state.currentSymbol) loadAnalysisOptionsFlow(state.currentSymbol);
-    }
-    if(tab === 'insider' && state.currentSymbol && !p2d.i.length) loadI();
-    if(tab === 'congress' && state.currentSymbol && !p2d.c.length) loadC();
-    if(tab === 'news' && state.currentSymbol && !p2d.n.length) loadN();
-    if(tab === 'macro') loadMacroData();
-    if(tab === 'performance') loadPerformance();
-    if(tab === 'watchlist') wlRender();
-    if(tab === 'options'){ ofRefresh(); }
-    if(tab === 'gex'){ gexLoad(gexActiveSym); }
-    if(tab === 'oiflow'){ oiLoad(oiActiveSym); }
-    if(tab === 'cot'){ cotLoad(); }
-  });
+btn.addEventListener('click',function(){
+document.querySelectorAll('.analysis-tab').forEach(function(b){b.classList.remove('active');});
+document.querySelectorAll('.tab-content').forEach(function(c){c.classList.remove('active');});
+btn.classList.add('active');
+document.querySelector('.tab-content[data-tab="'+btn.dataset.tab+'"]').classList.add('active');
+var tab=btn.dataset.tab;
+if(tab==='chart'&&state.currentSymbol)setTimeout(function(){renderTVChart(state.currentSymbol,state.currentTF);},500);
+if(tab==='analysis'&&state.lastData){
+  document.getElementById('methodologyContainer').innerHTML='';
+  renderMethodologies(state.lastData.methodologies||[]);
+  renderRisk(state.lastData.risk);
+  renderWyckoff(state.lastData);
+  if(state.lastData.liquidationZones)renderLiquidationZones(state.lastData.liquidationZones);
+  if(state.currentSymbol)loadAnalysisOptionsFlow(state.currentSymbol);
+}
+if(tab==='insider'&&state.currentSymbol&&!p2d.i.length)loadI();
+if(tab==='congress'&&state.currentSymbol&&!p2d.c.length)loadC();
+if(tab==='news'&&state.currentSymbol&&!p2d.n.length)loadN();
+if(tab==='macro')loadMacroData();
+if(tab==='performance')loadPerformance();
+if(tab==='watchlist')wlRender();
+if(tab==='options'){ofRefresh();}
+if(tab==='gex'){gexLoad(gexActiveSym);}
+if(tab==='oiflow'){oiLoad(oiActiveSym);}
+if(tab==='cot'){cotLoad();}
+});
 });
 document.querySelectorAll('.tf-pill').forEach(function(btn){
-  btn.addEventListener('click', function(){
-    document.querySelectorAll('.tf-pill').forEach(function(b){ b.classList.remove('active'); });
-    btn.classList.add('active');
-    state.currentTF = btn.dataset.tf;
-    if(state.currentSymbol) renderTVChart(state.currentSymbol, state.currentTF);
-  });
+btn.addEventListener('click',function(){
+document.querySelectorAll('.tf-pill').forEach(function(b){b.classList.remove('active');});
+btn.classList.add('active');
+state.currentTF=btn.dataset.tf;
+if(state.currentSymbol)renderTVChart(state.currentSymbol,state.currentTF);
 });
-document.getElementById('alertSymInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') addAlertSym(); });
-if(localStorage.getItem('tih_alerts_active') === '1'){ alertActive = false; startAlertMonitor(); }
+});
+document.getElementById('alertSymInput').addEventListener('keydown',function(e){if(e.key==='Enter')addAlertSym();});
+if(localStorage.getItem('tih_alerts_active')==='1'){alertActive=false;startAlertMonitor();}
 renderQuickSymbols();
-
 async function loadMarkets(){
-  var now = new Date();
-  var mktTimeEl = document.getElementById('mktTime');
-  if(mktTimeEl) mktTimeEl.textContent = now.toLocaleTimeString('ar-SA', {timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit'});
+  var now=new Date();
+  var mktTimeEl=document.getElementById('mktTime');
+  if(mktTimeEl)mktTimeEl.textContent=now.toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
   try{
-    var res = await fetch('/api/markets?_=' + Date.now(), {cache: 'no-store'});
-    var data = await res.json();
-    if(!data.ok || !data.markets) return;
-    var mkts = data.markets;
+    var res=await fetch('/api/markets?_='+Date.now(),{cache:'no-store'});
+    var data=await res.json();
+    if(!data.ok||!data.markets)return;
+    var mkts=data.markets;
     Object.keys(mkts).forEach(function(id){
-      var m = mkts[id];
-      var price = m.price, chg = m.change, isUp = chg >= 0;
-      var pEl = document.getElementById('p_'+id);
-      var cEl = document.getElementById('c_'+id);
-      if(pEl){ pEl.textContent = price > 10000 ? (price/1000).toFixed(1)+'K' : price > 1000 ? price.toLocaleString('en', {maximumFractionDigits: 0}) : '$' + price.toFixed(2); pEl.style.color = isUp ? '#10D9A3' : '#F75555'; }
-      if(cEl){ cEl.textContent = (isUp ? '▲ ' : '▼ ') + Math.abs(chg).toFixed(2) + '%'; cEl.style.color = isUp ? '#10D9A3' : '#F75555'; }
+      var m=mkts[id];
+      var price=m.price,chg=m.change,isUp=chg>=0;
+      var pEl=document.getElementById('p_'+id);
+      var cEl=document.getElementById('c_'+id);
+      if(pEl){pEl.textContent=price>10000?(price/1000).toFixed(1)+'K':price>1000?price.toLocaleString('en',{maximumFractionDigits:0}):'$'+price.toFixed(2);pEl.style.color=isUp?'#10D9A3':'#F75555';}
+      if(cEl){cEl.textContent=(isUp?'▲ ':'▼ ')+Math.abs(chg).toFixed(2)+'%';cEl.style.color=isUp?'#10D9A3':'#F75555';}
     });
-  } catch(e){}
+  }catch(e){}
 }
-
 async function loadPerfHome(){
   try{
-    var d = await fetch('/api/performance').then(function(r){ return r.json(); });
-    var wr = d.winRate || 0;
-    var wrEl = document.getElementById('homeWinRate');
-    var wr2El = document.getElementById('homeWinRate2');
-    var rEl = document.getElementById('homeTotalR');
-    var aEl = document.getElementById('homeActive');
-    var tEl = document.getElementById('homeTotal');
-    var barEl = document.getElementById('homePerfBar');
-    if(wrEl){ wrEl.textContent = wr + '%'; wrEl.className = 'pv g'; wrEl.style.color = wr >= 60 ? 'var(--bull)' : wr >= 45 ? '#F59E0B' : 'var(--bear)'; }
-    if(wr2El) wr2El.textContent = wr + '%';
-    if(rEl){ rEl.textContent = (d.totalR >= 0 ? '+' : '') + (d.totalR || 0) + 'R'; rEl.className = 'pv b'; rEl.style.color = d.totalR >= 0 ? 'var(--gold)' : 'var(--bear)'; }
-    if(aEl){ aEl.textContent = d.active || 0; aEl.className = 'pv o'; }
-    if(tEl) tEl.textContent = d.total || 0;
-    if(barEl) barEl.style.width = Math.min(100, wr) + '%';
-  } catch(e){}
+    var d=await fetch('/api/performance').then(function(r){return r.json();});
+    var wr=d.winRate||0;
+    var wrEl=document.getElementById('homeWinRate');
+    var wr2El=document.getElementById('homeWinRate2');
+    var rEl=document.getElementById('homeTotalR');
+    var aEl=document.getElementById('homeActive');
+    var tEl=document.getElementById('homeTotal');
+    var barEl=document.getElementById('homePerfBar');
+    if(wrEl){wrEl.textContent=wr+'%';wrEl.className='pv g';wrEl.style.color=wr>=60?'var(--bull)':wr>=45?'#F59E0B':'var(--bear)';}
+    if(wr2El)wr2El.textContent=wr+'%';
+    if(rEl){rEl.textContent=(d.totalR>=0?'+':'')+(d.totalR||0)+'R';rEl.className='pv b';rEl.style.color=d.totalR>=0?'var(--gold)':'var(--bear)';}
+    if(aEl){aEl.textContent=d.active||0;aEl.className='pv o';}
+    if(tEl)tEl.textContent=d.total||0;
+    if(barEl)barEl.style.width=Math.min(100,wr)+'%';
+  }catch(e){}
 }
-
 async function loadActiveSignalsHome(){
   try{
-    var results = await Promise.all([
-      fetch('/api/alert-indices?action=active').then(function(r){ return r.json(); }).catch(function(){ return {signals: []}; }),
-      fetch('/api/alert-stocks?action=active').then(function(r){ return r.json(); }).catch(function(){ return {signals: []}; })
+    var results=await Promise.all([
+      fetch('/api/alert-indices?action=active').then(function(r){return r.json();}).catch(function(){return{signals:[]};}),
+      fetch('/api/alert-stocks?action=active').then(function(r){return r.json();}).catch(function(){return{signals:[]};})
     ]);
-    var idxSigs = (results[0].signals || []).map(function(s){ return {sym: s.sym, signal: s.signal, grade: s.grade, src: 'مؤشر', entry: s.entry, t1: s.t1, t1Hit: s.t1Hit, openedAt: s.openedAt, session: s.sessionName, agreements: s.agreements}; });
-    var stkSigs = (results[1].signals || []).map(function(s){ return {sym: s.sym, signal: s.signal, grade: s.grade, src: 'سهم', entry: s.entry, t1: s.t1, t1Hit: s.t1Hit, openedAt: s.openedAt, session: s.sector, agreements: s.agreements}; });
-    var sigs = idxSigs.concat(stkSigs);
-    sigs.sort(function(a, b){ return (b.openedAt || 0) - (a.openedAt || 0); });
-    var countEl = document.getElementById('homeSigCount');
-    if(countEl) countEl.textContent = sigs.length + ' نشطة';
-    var list = document.getElementById('homeSigList');
-    if(!list) return;
-    if(!sigs.length){ list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:14px">لا توجد إشارات نشطة حالياً</div>'; return; }
-    var html = '';
+    var idxSigs=(results[0].signals||[]).map(function(s){return{sym:s.sym,signal:s.signal,grade:s.grade,src:'مؤشر',entry:s.entry,t1:s.t1,t1Hit:s.t1Hit,openedAt:s.openedAt,session:s.sessionName,agreements:s.agreements};});
+    var stkSigs=(results[1].signals||[]).map(function(s){return{sym:s.sym,signal:s.signal,grade:s.grade,src:'سهم',entry:s.entry,t1:s.t1,t1Hit:s.t1Hit,openedAt:s.openedAt,session:s.sector,agreements:s.agreements};});
+    var sigs=idxSigs.concat(stkSigs);
+    sigs.sort(function(a,b){return(b.openedAt||0)-(a.openedAt||0);});
+    var countEl=document.getElementById('homeSigCount');
+    if(countEl)countEl.textContent=sigs.length+' نشطة';
+    var list=document.getElementById('homeSigList');
+    if(!list)return;
+    if(!sigs.length){list.innerHTML='<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:14px">لا توجد إشارات نشطة حالياً</div>';return;}
+    var html='';
     sigs.forEach(function(s){
-      var isC = s.signal === 'CALL';
-      var gc = s.grade === 'S' ? '#F59E0B' : s.grade === 'A' ? '#10D9A3' : '#38BDF8';
-      var borderC = isC ? 'rgba(16,217,163,0.25)' : 'rgba(247,85,85,0.25)';
-      var tagBg = isC ? 'rgba(16,217,163,0.1)' : 'rgba(247,85,85,0.1)';
-      var tagC = isC ? '#10D9A3' : '#F75555';
-      var age = '';
-      if(s.openedAt){ var mins = Math.floor((Date.now() - s.openedAt) / 60000); age = mins < 60 ? mins + 'د' : Math.floor(mins/60) + 'س'; }
-      var t1pct = '';
-      if(s.entry && s.t1){ var pct = ((s.t1 - s.entry) / s.entry * 100); t1pct = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%'; }
-      html += '<div style="background:var(--bg-surface);border:1px solid '+borderC+';border-radius:12px;padding:12px 14px;margin-bottom:8px">';
-      html += '<div style="display:flex;align-items:center;gap:10px">';
-      html += '<div style="font-size:20px">' + (isC ? '🟢' : '🔴') + '</div>';
-      html += '<div style="flex:1;min-width:0">';
-      html += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">';
-      html += '<span style="font-family:var(--font-mono);font-size:16px;font-weight:700">'+s.sym+'</span>';
-      html += '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:'+tagBg+';color:'+tagC+'">'+s.signal+'</span>';
-      html += '<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(245,158,11,0.1);color:'+gc+'">'+(s.grade || '—')+'</span>';
-      if(s.t1Hit) html += '<span style="font-size:10px;color:#10D9A3;font-family:var(--font-mono)">✓T1</span>';
-      html += '</div>';
-      html += '<div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);font-family:var(--font-mono);flex-wrap:wrap">';
-      if(s.entry) html += '<span>Entry $'+parseFloat(s.entry).toFixed(2)+'</span>';
-      if(t1pct) html += '<span style="color:'+tagC+'">T1 '+t1pct+'</span>';
-      if(s.session) html += '<span style="color:#38BDF8">'+s.session+'</span>';
-      if(s.agreements) html += '<span>'+s.agreements+'/4 توافق</span>';
-      if(age) html += '<span>'+age+' مضت</span>';
-      html += '<span>'+s.src+'</span>';
-      html += '</div></div>';
-      html += '<button onclick="loadSymbol(decodeURIComponent(this.dataset.sym))" data-sym="'+encodeURIComponent(s.sym)+'" style="font-family:var(--font-mono);font-size:11px;color:#38BDF8;padding:6px 12px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.2);cursor:pointer;flex-shrink:0">تحليل</button>';
-      html += '</div></div>';
+      var isC=s.signal==='CALL';
+      var gc=s.grade==='S'?'#F59E0B':s.grade==='A'?'#10D9A3':'#38BDF8';
+      var borderC=isC?'rgba(16,217,163,0.25)':'rgba(247,85,85,0.25)';
+      var tagBg=isC?'rgba(16,217,163,0.1)':'rgba(247,85,85,0.1)';
+      var tagC=isC?'#10D9A3':'#F75555';
+      var age='';
+      if(s.openedAt){var mins=Math.floor((Date.now()-s.openedAt)/60000);age=mins<60?mins+'د':Math.floor(mins/60)+'س';}
+      var t1pct='';
+      if(s.entry&&s.t1){var pct=((s.t1-s.entry)/s.entry*100);t1pct=(pct>=0?'+':'')+pct.toFixed(1)+'%';}
+      html+='<div style="background:var(--bg-surface);border:1px solid '+borderC+';border-radius:12px;padding:12px 14px;margin-bottom:8px">';
+      html+='<div style="display:flex;align-items:center;gap:10px">';
+      html+='<div style="font-size:20px">'+(isC?'🟢':'🔴')+'</div>';
+      html+='<div style="flex:1;min-width:0">';
+      html+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">';
+      html+='<span style="font-family:var(--font-mono);font-size:16px;font-weight:700">'+s.sym+'</span>';
+      html+='<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:'+tagBg+';color:'+tagC+'">'+s.signal+'</span>';
+      html+='<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(245,158,11,0.1);color:'+gc+'">'+(s.grade||'—')+'</span>';
+      if(s.t1Hit)html+='<span style="font-size:10px;color:#10D9A3;font-family:var(--font-mono)">✓T1</span>';
+      html+='</div>';
+      html+='<div style="display:flex;gap:10px;font-size:11px;color:var(--text-muted);font-family:var(--font-mono);flex-wrap:wrap">';
+      if(s.entry)html+='<span>Entry $'+parseFloat(s.entry).toFixed(2)+'</span>';
+      if(t1pct)html+='<span style="color:'+tagC+'">T1 '+t1pct+'</span>';
+      if(s.session)html+='<span style="color:#38BDF8">'+s.session+'</span>';
+      if(s.agreements)html+='<span>'+s.agreements+'/4 توافق</span>';
+      if(age)html+='<span>'+age+' مضت</span>';
+      html+='<span>'+s.src+'</span>';
+      html+='</div></div>';
+      html+='<button onclick="loadSymbol(decodeURIComponent(this.dataset.sym))" data-sym="'+encodeURIComponent(s.sym)+'" style="font-family:var(--font-mono);font-size:11px;color:#38BDF8;padding:6px 12px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.2);cursor:pointer;flex-shrink:0">تحليل</button>';
+      html+='</div></div>';
     });
-    list.innerHTML = html;
-  } catch(e){
-    var list = document.getElementById('homeSigList');
-    if(list) list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px;background:var(--bg-surface);border-radius:14px">تعذّر تحميل الإشارات</div>';
+    list.innerHTML=html;
+  }catch(e){
+    var list=document.getElementById('homeSigList');
+    if(list)list.innerHTML='<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px;background:var(--bg-surface);border-radius:14px">تعذّر تحميل الإشارات</div>';
   }
 }
-
 async function loadMarketPulse(){
   try{
-    var res = await fetch('/api/markets?_=' + Date.now(), {cache: 'no-store'});
-    var data = await res.json();
-    if(!data.ok || !data.markets) return;
-    var m = data.markets;
-    var vix = m.VIX;
+    var res=await fetch('/api/markets?_='+Date.now(),{cache:'no-store'});
+    var data=await res.json();
+    if(!data.ok||!data.markets)return;
+    var m=data.markets;
+    var vix=m.VIX;
     if(vix){
-      var vixEl = document.getElementById('pulseVix');
-      var vixLbl = document.getElementById('pulseVixLbl');
-      if(vixEl) vixEl.textContent = vix.price.toFixed(1);
-      var vixColor = vix.price > 25 ? '#F75555' : vix.price > 18 ? '#F59E0B' : '#10D9A3';
-      if(vixEl) vixEl.style.color = vixColor;
-      if(vixLbl){ vixLbl.textContent = vix.price > 25 ? 'خوف' : vix.price > 18 ? 'قلق' : 'هادئ'; vixLbl.style.color = vixColor; }
+      var vixEl=document.getElementById('pulseVix');
+      var vixLbl=document.getElementById('pulseVixLbl');
+      if(vixEl)vixEl.textContent=vix.price.toFixed(1);
+      var vixColor=vix.price>25?'#F75555':vix.price>18?'#F59E0B':'#10D9A3';
+      if(vixEl)vixEl.style.color=vixColor;
+      if(vixLbl){vixLbl.textContent=vix.price>25?'خوف':vix.price>18?'قلق':'هادئ';vixLbl.style.color=vixColor;}
     }
-    var spy = m.US500;
+    var spy=m.US500;
     if(spy){
-      var spyEl = document.getElementById('pulseSpy');
-      var spyChg = document.getElementById('pulseSpyChg');
-      if(spyEl){ spyEl.textContent = '$' + spy.price.toLocaleString('en', {maximumFractionDigits: 0}); spyEl.style.color = spy.change >= 0 ? '#10D9A3' : '#F75555'; }
-      if(spyChg){ spyChg.textContent = (spy.change >= 0 ? '▲ ' : '▼ ') + Math.abs(spy.change).toFixed(2) + '%'; spyChg.style.color = spy.change >= 0 ? '#10D9A3' : '#F75555'; }
+      var spyEl=document.getElementById('pulseSpy');
+      var spyChg=document.getElementById('pulseSpyChg');
+      if(spyEl){spyEl.textContent='$'+spy.price.toLocaleString('en',{maximumFractionDigits:0});spyEl.style.color=spy.change>=0?'#10D9A3':'#F75555';}
+      if(spyChg){spyChg.textContent=(spy.change>=0?'▲ ':'▼ ')+Math.abs(spy.change).toFixed(2)+'%';spyChg.style.color=spy.change>=0?'#10D9A3':'#F75555';}
     }
-    var dxy = m.DXY;
+    var dxy=m.DXY;
     if(dxy){
-      var dxyEl = document.getElementById('pulseDxy');
-      var dxyChg = document.getElementById('pulseDxyChg');
-      if(dxyEl){ dxyEl.textContent = dxy.price.toFixed(2); dxyEl.style.color = dxy.change >= 0 ? '#F75555' : '#10D9A3'; }
-      if(dxyChg){ dxyChg.textContent = (dxy.change >= 0 ? '▲ ' : '▼ ') + Math.abs(dxy.change).toFixed(2) + '%'; dxyChg.style.color = dxy.change >= 0 ? '#F75555' : '#10D9A3'; }
+      var dxyEl=document.getElementById('pulseDxy');
+      var dxyChg=document.getElementById('pulseDxyChg');
+      if(dxyEl){dxyEl.textContent=dxy.price.toFixed(2);dxyEl.style.color=dxy.change>=0?'#F75555':'#10D9A3';}
+      if(dxyChg){dxyChg.textContent=(dxy.change>=0?'▲ ':'▼ ')+Math.abs(dxy.change).toFixed(2)+'%';dxyChg.style.color=dxy.change>=0?'#F75555':'#10D9A3';}
     }
-    var riskScore = 50;
-    if(spy) riskScore += spy.change > 0 ? 15 : -15;
-    if(vix) riskScore += vix.price < 18 ? 15 : vix.price > 25 ? -20 : -5;
-    riskScore = Math.max(5, Math.min(95, riskScore));
-    var barFill = document.getElementById('pulseBarFill');
-    var status = document.getElementById('pulseStatus');
-    if(barFill) barFill.style.width = (100 - riskScore) + '%';
+    var riskScore=50;
+    if(spy)riskScore+=spy.change>0?15:-15;
+    if(vix)riskScore+=vix.price<18?15:vix.price>25?-20:-5;
+    riskScore=Math.max(5,Math.min(95,riskScore));
+    var barFill=document.getElementById('pulseBarFill');
+    var status=document.getElementById('pulseStatus');
+    if(barFill)barFill.style.width=(100-riskScore)+'%';
     if(status){
-      if(riskScore > 65){ status.textContent = '🟢 Risk-On — صاعد'; status.style.background = 'rgba(16,217,163,0.1)'; status.style.color = '#10D9A3'; }
-      else if(riskScore < 35){ status.textContent = '🔴 Risk-Off — هابط'; status.style.background = 'rgba(247,85,85,0.1)'; status.style.color = '#F75555'; }
-      else{ status.textContent = '⚪ محايد — انتظار'; status.style.background = 'rgba(245,158,11,0.1)'; status.style.color = '#F59E0B'; }
+      if(riskScore>65){status.textContent='🟢 Risk-On — صاعد';status.style.background='rgba(16,217,163,0.1)';status.style.color='#10D9A3';}
+      else if(riskScore<35){status.textContent='🔴 Risk-Off — هابط';status.style.background='rgba(247,85,85,0.1)';status.style.color='#F75555';}
+      else{status.textContent='⚪ محايد — انتظار';status.style.background='rgba(245,158,11,0.1)';status.style.color='#F59E0B';}
     }
-  } catch(e){}
+  }catch(e){}
 }
-
-var nextEventTimer = null;
+var nextEventTimer=null;
 function loadNextEvent(){
-  fetch('/api/calendar?_=' + Date.now(), {cache: 'no-store'})
-  .then(function(r){ return r.json(); })
+  fetch('/api/calendar?_='+Date.now(),{cache:'no-store'})
+  .then(function(r){return r.json();})
   .then(function(data){
-    if(!data.ok || !data.upcoming || !data.upcoming.length){
-      document.getElementById('nextEventName').textContent = 'لا أحداث مهمة هذا الأسبوع';
+    if(!data.ok||!data.upcoming||!data.upcoming.length){
+      document.getElementById('nextEventName').textContent='لا أحداث مهمة هذا الأسبوع';
       return;
     }
-    var PRIORITY = ['Non-Farm Payroll','Nonfarm Payroll','Non-Farm Employment','Nonfarm Employment','Non-Farm','Nonfarm','NFP','FOMC','CPI','GDP','PCE'];
-    var next = data.upcoming.find(function(e){ return PRIORITY.some(function(k){ return (e.title || '').includes(k); }); }) || data.upcoming[0];
-    var sameTime = data.upcoming.filter(function(e){ return Math.abs(e.ts - next.ts) < 60000; });
-    var bestEvent = sameTime.find(function(e){ return PRIORITY.some(function(k){ return (e.title || '').includes(k); }); }) || sameTime[0];
+    var PRIORITY=['Non-Farm Payroll','Nonfarm Payroll','Non-Farm Employment','Nonfarm Employment','Non-Farm','Nonfarm','NFP','FOMC','CPI','GDP','PCE'];
+    var next=data.upcoming.find(function(e){return PRIORITY.some(function(k){return (e.title||'').includes(k);});}) || data.upcoming[0];
+    var sameTime=data.upcoming.filter(function(e){return Math.abs(e.ts - next.ts) < 60000;});
+    var bestEvent = sameTime.find(function(e){return PRIORITY.some(function(k){return (e.title||'').includes(k);});}) || sameTime[0];
     if(sameTime.length > 1) {
-      document.getElementById('nextEventName').textContent = bestEvent.nameAr + ' (+' + (sameTime.length - 1) + ' أحداث)';
+      document.getElementById('nextEventName').textContent = bestEvent.nameAr + ' (+' + (sameTime.length-1) + ' أحداث)';
     } else {
       document.getElementById('nextEventName').textContent = next.nameAr || next.title;
     }
-    var eventTs = next.ts;
-    var timeStr = new Date(eventTs).toLocaleTimeString('ar-SA', {timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit'});
-    var dateStr = new Date(eventTs).toLocaleDateString('ar-SA', {weekday: 'long', timeZone: 'Asia/Riyadh'});
-    document.getElementById('nextEventTime').textContent = dateStr + ' — ' + timeStr + ' (توقيت السعودية)';
-    document.getElementById('nextEventAsset').textContent = 'تأثير: USD / أسهم / مؤشرات';
-    var impactEl = document.getElementById('nextEventImpact');
-    if(impactEl){ impactEl.textContent = '🔴 ' + sameTime.length + ' أحداث عالية التأثير'; }
-    var displayEvent = (typeof bestEvent !== 'undefined') ? bestEvent : next;
-    if(displayEvent.forecast && displayEvent.forecast !== '—' || displayEvent.previous && displayEvent.previous !== '—'){
-      document.getElementById('nextEventForecast').style.display = 'block';
-      document.getElementById('neForecast').textContent = displayEvent.forecast || '—';
-      document.getElementById('nePrev').textContent = displayEvent.previous || '—';
+    var eventTs=next.ts;
+    var timeStr=new Date(eventTs).toLocaleTimeString('ar-SA',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
+    var dateStr=new Date(eventTs).toLocaleDateString('ar-SA',{weekday:'long',timeZone:'Asia/Riyadh'});
+    document.getElementById('nextEventTime').textContent=dateStr+' — '+timeStr+' (توقيت السعودية)';
+    document.getElementById('nextEventAsset').textContent='تأثير: USD / أسهم / مؤشرات';
+    var impactEl=document.getElementById('nextEventImpact');
+    if(impactEl){impactEl.textContent='🔴 '+sameTime.length+' أحداث عالية التأثير';}
+    var displayEvent=(typeof bestEvent !== 'undefined')?bestEvent:next;
+    if(displayEvent.forecast&&displayEvent.forecast!=='—'||displayEvent.previous&&displayEvent.previous!=='—'){
+      document.getElementById('nextEventForecast').style.display='block';
+      document.getElementById('neForecast').textContent=displayEvent.forecast||'—';
+      document.getElementById('nePrev').textContent=displayEvent.previous||'—';
     }
-    if(nextEventTimer) clearInterval(nextEventTimer);
+    if(nextEventTimer)clearInterval(nextEventTimer);
     function updateCountdown(){
-      var diff = eventTs - Date.now();
-      if(diff <= 0){ document.getElementById('nextEventCountdown').textContent = 'الآن!'; clearInterval(nextEventTimer); return; }
-      var h = Math.floor(diff / 3600000);
-      var m = Math.floor((diff % 3600000) / 60000);
-      var s = Math.floor((diff % 60000) / 1000);
-      var txt = h > 0 ? h + 'س ' + m + 'د' : m > 0 ? m + 'د ' + s + 'ث' : s + 'ث';
-      document.getElementById('nextEventCountdown').textContent = txt;
-      var cdEl = document.getElementById('nextEventCountdown');
-      if(h < 2) cdEl.style.color = '#F75555';
-      else if(h < 12) cdEl.style.color = '#F59E0B';
-      else cdEl.style.color = '#38BDF8';
+      var diff=eventTs-Date.now();
+      if(diff<=0){document.getElementById('nextEventCountdown').textContent='الآن!';clearInterval(nextEventTimer);return;}
+      var h=Math.floor(diff/3600000);
+      var m=Math.floor((diff%3600000)/60000);
+      var s=Math.floor((diff%60000)/1000);
+      var txt=h>0?h+'س '+m+'د':m>0?m+'د '+s+'ث':s+'ث';
+      document.getElementById('nextEventCountdown').textContent=txt;
+      var cdEl=document.getElementById('nextEventCountdown');
+      if(h<2)cdEl.style.color='#F75555';
+      else if(h<12)cdEl.style.color='#F59E0B';
+      else cdEl.style.color='#38BDF8';
     }
     updateCountdown();
-    nextEventTimer = setInterval(updateCountdown, 1000);
+    nextEventTimer=setInterval(updateCountdown,1000);
   }).catch(function(){
-    document.getElementById('nextEventName').textContent = 'تعذّر تحميل التقويم';
+    document.getElementById('nextEventName').textContent='تعذّر تحميل التقويم';
   });
 }
-
 loadMarkets();
 loadPerfHome();
 loadActiveSignalsHome();
@@ -1872,9 +2045,265 @@ setInterval(loadActiveSignalsHome, 5*60*1000);
 setInterval(loadMarketPulse, 60000);
 setInterval(loadNextEvent, 5*60*1000);
 
-// ==========================================
-// GEX - باستخدام Tradier API
-// ==========================================
+
+// ═══════════════════════════════════════════
+// COT Analysis JavaScript
+// ═══════════════════════════════════════════
+var cotActiveFilter = 'ALL';
+var cotData = null;
+
+var COT_MARKETS = {
+  'SP500':  {name:'S&P 500 (E-Mini)',  emoji:'📊', option:'SPX/US500 Options'},
+  'NASDAQ': {name:'Nasdaq 100 (E-Mini)',emoji:'💻', option:'NDX/QQQ Options'},
+  'DOW':    {name:'Dow Jones (E-Mini)', emoji:'🏭', option:'DJI Options'},
+  'GOLD':   {name:'Gold Futures',       emoji:'🥇', option:'GLD/XAUUSD Options'},
+  'DXY':    {name:'US Dollar Index',    emoji:'💵', option:'Dollar Options'},
+};
+
+function cotFilter(el, market) {
+  document.querySelectorAll('[onclick*="cotFilter"]').forEach(function(c){c.classList.remove('on');});
+  el.classList.add('on');
+  cotActiveFilter = market;
+  if(cotData) cotRender(cotData);
+}
+
+async function cotLoad() {
+  var badge = document.getElementById('cotBadge');
+  if(badge){ badge.textContent='⏳ جاري...'; badge.style.color=''; }
+
+  try {
+    var res = await fetch('/api/cot?action=analyze&_='+Date.now(), {cache:'no-store'});
+    var d   = await res.json();
+
+    if(!d.ok || !d.data) {
+      if(badge){ badge.textContent='❌ '+(d.message||'خطأ'); badge.style.color='#F75555'; }
+      document.getElementById('cotCards').innerHTML =
+        '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">'+(d.message||'لا توجد بيانات')+'</div>';
+      return;
+    }
+
+    cotData = d.data;
+    if(badge){
+      badge.textContent = d.cached ? '✅ Cache' : '✅ CFTC Live';
+      badge.style.background = 'rgba(16,217,163,0.1)';
+      badge.style.color = '#10D9A3';
+    }
+    cotRender(cotData);
+
+  } catch(e) {
+    if(badge){ badge.textContent='❌ خطأ'; badge.style.color='#F75555'; }
+    console.error('COT error:', e);
+  }
+}
+
+function cotRender(data) {
+  var filtered = cotActiveFilter === 'ALL' ? data : data.filter(function(a){return a.market===cotActiveFilter;});
+  if(!filtered.length) {
+    document.getElementById('cotCards').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted)">لا توجد بيانات</div>';
+    return;
+  }
+
+  var html = '';
+  filtered.forEach(function(a) {
+    var m = COT_MARKETS[a.market] || {name:a.market, emoji:'📊', option:'Options'};
+    var isCall    = a.signal === 'CALL';
+    var isPut     = a.signal === 'PUT';
+    var isNeutral = a.signal === 'NEUTRAL';
+    var color     = isCall?'#10D9A3':isPut?'#F75555':'#D4AF37';
+    var bg        = isCall?'rgba(16,217,163,0.06)':isPut?'rgba(247,85,85,0.06)':'rgba(212,175,55,0.04)';
+    var border    = isCall?'rgba(16,217,163,0.2)':isPut?'rgba(247,85,85,0.2)':'rgba(212,175,55,0.15)';
+
+    var lfChange  = a.lf.change >= 0 ? '+'+a.lf.change.toLocaleString() : a.lf.change.toLocaleString();
+    var oiChange  = a.oi.change >= 0 ? '+'+a.oi.change.toLocaleString() : a.oi.change.toLocaleString();
+    var lfPct     = a.lf.long + a.lf.short > 0 ? Math.round(a.lf.long/(a.lf.long+a.lf.short)*100) : 50;
+
+    html += '<div style="background:'+bg+';border:1px solid '+border+';border-radius:14px;padding:16px;margin-bottom:12px">';
+
+    // Header
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">';
+    html += '<div style="display:flex;align-items:center;gap:8px">';
+    html += '<span style="font-size:20px">'+m.emoji+'</span>';
+    html += '<div><div style="font-family:var(--font-display);font-weight:700;font-size:14px">'+m.name+'</div>';
+    html += '<div style="font-size:10px;color:var(--text-muted);font-family:monospace">'+a.reportDate+'</div></div>';
+    html += '</div>';
+    html += '<div style="text-align:right">';
+    html += '<div style="font-size:13px;font-weight:700;color:'+color+'">'+a.signalAr+'</div>';
+    html += '<div style="font-size:10px;color:var(--text-muted)">ثقة: '+a.confidence+'</div>';
+    html += '</div></div>';
+
+    // Leveraged Funds Bar
+    html += '<div style="margin-bottom:10px">';
+    html += '<div style="display:flex;justify-content:space-between;font-size:10px;font-family:monospace;margin-bottom:4px">';
+    html += '<span style="color:#10D9A3">🟢 Long '+a.lf.long.toLocaleString()+'</span>';
+    html += '<span style="color:var(--text-muted)">Net: <b style="color:'+color+'">'+a.lf.net.toLocaleString()+'</b></span>';
+    html += '<span style="color:#F75555">Short '+a.lf.short.toLocaleString()+' 🔴</span>';
+    html += '</div>';
+    html += '<div style="height:8px;background:var(--bg-elevated);border-radius:4px;overflow:hidden">';
+    html += '<div style="height:100%;width:'+lfPct+'%;background:linear-gradient(90deg,#10D9A3,#059669);border-radius:4px;transition:width 0.5s"></div>';
+    html += '</div>';
+    html += '<div style="display:flex;justify-content:space-between;margin-top:3px;font-size:9px;font-family:monospace;color:var(--text-muted)">';
+    html += '<span>Leveraged Funds هذا الأسبوع: <b style="color:'+color+'">'+lfChange+'</b></span>';
+    html += '<span>OI: '+oiChange+'</span>';
+    html += '</div></div>';
+
+    // التوصية
+    if(!isNeutral) {
+      html += '<div style="background:'+(isCall?'rgba(16,217,163,0.1)':'rgba(247,85,85,0.1)')+';border:1px solid '+border+';border-radius:10px;padding:10px 12px">';
+      html += '<div style="font-size:12px;font-weight:700;color:'+color+';margin-bottom:6px">🎯 التوصية للأوبشن:</div>';
+      html += '<div style="font-size:12px;color:var(--text-secondary);line-height:1.7">';
+      html += '• النوع: <b style="color:'+color+'">'+(isCall?'CALL 📈':'PUT 📉')+' — '+m.option+'</b><br>';
+      html += '• المدة: <b>'+a.durationAr+'</b><br>';
+      html += '• الثقة: <b>'+a.confidence+'</b>';
+      html += '</div></div>';
+    } else {
+      html += '<div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);border-radius:10px;padding:10px 12px;font-size:12px;color:#F59E0B">';
+      html += '⚠️ '+a.durationAr;
+      html += '</div>';
+    }
+
+    html += '</div>';
+  });
+
+  document.getElementById('cotCards').innerHTML = html;
+}
+
+async function cotSend() {
+  var btn = event.target;
+  btn.textContent = '⏳ جاري الإرسال...';
+  try {
+    var res = await fetch('/api/cot?action=send');
+    var d   = await res.json();
+    btn.textContent = d.ok ? '✅ تم الإرسال!' : '❌ فشل';
+  } catch(e) { btn.textContent = '❌ خطأ'; }
+  setTimeout(function(){btn.textContent='📨 إرسال Telegram';}, 3000);
+}
+
+
+// ═══════════════════════════════════════════
+// OI Flow JavaScript
+// ═══════════════════════════════════════════
+var oiActiveSym  = 'SPY';
+var oiActiveType = 'all';
+var oiData       = null;
+
+function oiSymSelect(el, sym) {
+  document.querySelectorAll('[onclick*="oiSymSelect"]').forEach(function(c){c.classList.remove('on');});
+  el.classList.add('on');
+  oiActiveSym = sym;
+  oiLoad(sym);
+}
+
+function oiTypeFilter(el, type) {
+  document.querySelectorAll('[onclick*="oiTypeFilter"]').forEach(function(c){c.classList.remove('on');});
+  el.classList.add('on');
+  oiActiveType = type;
+  if(oiData) oiRender(oiData);
+}
+
+async function oiLoad(sym) {
+  sym = sym || oiActiveSym;
+  var badge = document.getElementById('oiBadge');
+  var btn   = document.getElementById('oiRefreshBtn');
+  if(badge) badge.textContent = '⏳ جاري...';
+  if(btn)   { btn.textContent = '⏳'; btn.disabled = true; }
+
+  try {
+    var res = await fetch('/api/oi-flow?action=snapshot&symbol='+sym+'&_='+Date.now(),{cache:'no-store'});
+    var d   = await res.json();
+
+    if(!d.ok || !d.data) {
+      if(badge) badge.textContent = '❌ ' + (d.message||'خطأ');
+      document.getElementById('oiList').innerHTML =
+        '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">'+(d.message||'لا توجد بيانات')+'</div>';
+      return;
+    }
+
+    oiData = d.data;
+    if(badge) {
+      badge.textContent = d.cached ? '✅ Cache' : '✅ Live';
+      badge.style.background = 'rgba(16,217,163,0.1)';
+      badge.style.color = '#10D9A3';
+    }
+    oiRender(oiData);
+
+  } catch(e) {
+    if(badge) badge.textContent = '❌ خطأ';
+  }
+  if(btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
+}
+
+function oiRender(data) {
+  if(!data || !data.strikes) return;
+  var spot = data.spot || 0;
+
+  // فلتر النوع
+  var strikes = data.strikes.filter(function(s) {
+    if(oiActiveType === 'call') return s.type === 'call';
+    if(oiActiveType === 'put')  return s.type === 'put';
+    return true;
+  });
+
+  if(!strikes.length) {
+    document.getElementById('oiList').innerHTML =
+      '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">لا توجد بيانات</div>';
+    return;
+  }
+
+  // أعلى CALL وPUT
+  var topCall = data.strikes.filter(function(s){return s.type==='call';}).sort(function(a,b){return b.oi-a.oi;})[0];
+  var topPut  = data.strikes.filter(function(s){return s.type==='put';}).sort(function(a,b){return b.oi-a.oi;})[0];
+
+  if(topCall) {
+    document.getElementById('oiTopCall').textContent    = '$'+topCall.strike;
+    document.getElementById('oiTopCallOI').textContent  = topCall.oi.toLocaleString()+' عقد';
+  }
+  if(topPut) {
+    document.getElementById('oiTopPut').textContent    = '$'+topPut.strike;
+    document.getElementById('oiTopPutOI').textContent  = topPut.oi.toLocaleString()+' عقد';
+  }
+
+  var maxOI = Math.max.apply(null, strikes.map(function(s){return s.oi;}));
+  if(maxOI === 0) maxOI = 1;
+
+  var html = '';
+  strikes.forEach(function(s) {
+    var isCall     = s.type === 'call';
+    var color      = isCall ? '#10D9A3' : '#F75555';
+    var bg         = isCall ? 'rgba(16,217,163,0.06)' : 'rgba(247,85,85,0.06)';
+    var barColor   = isCall ? 'linear-gradient(90deg,#10D9A3,#059669)' : 'linear-gradient(90deg,#F75555,#DC2626)';
+    var barPct     = Math.round(s.oi / maxOI * 100);
+    barPct         = Math.max(3, barPct);
+    var isAbove    = spot > 0 && s.strike > spot;
+    var posLabel   = spot > 0 ? (isAbove ? '⬆' : '⬇') : '';
+    var strikeColor= isAbove ? '#F75555' : '#10D9A3';
+    var oiStr      = s.oi >= 1e6 ? (s.oi/1e6).toFixed(1)+'M' : s.oi >= 1e3 ? (s.oi/1e3).toFixed(0)+'K' : s.oi.toString();
+    var isTopCall  = topCall && s.strike === topCall.strike && s.type === 'call';
+    var isTopPut   = topPut  && s.strike === topPut.strike  && s.type === 'put';
+    var badge = '';
+    if(isTopCall) badge = '<span style="font-size:8px;background:rgba(247,85,85,0.2);color:#F75555;padding:1px 4px;border-radius:3px;font-family:monospace"> TOP</span>';
+    if(isTopPut)  badge = '<span style="font-size:8px;background:rgba(16,217,163,0.2);color:#10D9A3;padding:1px 4px;border-radius:3px;font-family:monospace"> TOP</span>';
+
+    html += '<div style="display:grid;grid-template-columns:70px 50px 1fr 70px 60px;gap:4px;padding:8px 12px;background:'+bg+';border-bottom:1px solid var(--border-subtle);align-items:center">';
+    html += '<div style="font-family:monospace;font-size:12px;font-weight:700;color:'+strikeColor+'">$'+s.strike+' '+posLabel+badge+'</div>';
+    html += '<div style="font-family:monospace;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:'+(isCall?'rgba(16,217,163,0.15)':'rgba(247,85,85,0.15)')+';color:'+color+';text-align:center">'+(isCall?'CALL':'PUT')+'</div>';
+    html += '<div style="position:relative;height:12px;background:var(--bg-elevated);border-radius:3px;overflow:hidden"><div style="position:absolute;left:0;top:0;height:100%;width:'+barPct+'%;background:'+barColor+';opacity:0.8;border-radius:3px"></div></div>';
+    html += '<div style="font-family:monospace;font-size:11px;font-weight:700;color:'+color+';text-align:center">'+oiStr+'</div>';
+    html += '<div style="font-family:monospace;font-size:10px;color:var(--text-muted);text-align:center">'+(s.iv||'—')+'</div>';
+    html += '</div>';
+  });
+
+  document.getElementById('oiList').innerHTML = html;
+}
+
+async function oiRefresh() {
+  await oiLoad(oiActiveSym);
+}
+
+
+// ═══════════════════════════════════════════════════════
+// GEX v3 — Client-side من Yahoo Finance عبر proxy
+// ═══════════════════════════════════════════════════════
+
 var gexActiveSym = 'SPY';
 var gexCache = {};
 
@@ -1893,7 +2322,8 @@ function gexSymSelect(el, sym) {
   gexLoad(sym);
 }
 
-function calcGammaTradier(S, K, T, iv) {
+// تقدير Gamma من Black-Scholes
+function calcGamma(S, K, T, iv) {
   try {
     if(T <= 0 || iv <= 0) return 0;
     var d1 = (Math.log(S/K) + (0.05 + 0.5*iv*iv)*T) / (iv*Math.sqrt(T));
@@ -1903,130 +2333,234 @@ function calcGammaTradier(S, K, T, iv) {
   } catch(e){ return 0; }
 }
 
+async function gexFetchChain(sym, expiration) {
+  var yahooSym = {'US500':'SPY','NDX':'QQQ','SPX':'SPY','DJI':'DIA'}[sym] || sym;
+  var base = 'https://query2.finance.yahoo.com/v7/finance/options/' + yahooSym;
+  if(expiration) base += '?date=' + expiration;
+  // جرب عدة proxies
+  var proxies = [
+    'https://corsproxy.io/?' + encodeURIComponent(base),
+    'https://api.allorigins.win/raw?url=' + encodeURIComponent(base),
+    'https://thingproxy.freeboard.io/fetch/' + base,
+  ];
+  var proxy = proxies[0];
+  var lastErr = null;
+  for(var pi=0; pi<proxies.length; pi++) {
+    try {
+      var r = await fetch(proxies[pi], {cache:'no-store'});
+      if(r.ok) return r.json();
+    } catch(e){ lastErr = e; continue; }
+  }
+  throw new Error('كل الـ proxies فشلت: ' + (lastErr?.message||'unknown'));
+}
+
 async function gexLoad(sym) {
   sym = sym || gexActiveSym;
   var badge = document.getElementById('gexBadge');
-  var btn = document.getElementById('gexRefreshBtn');
-  if(badge){ badge.textContent = '⏳ جاري...'; }
+  var btn   = document.getElementById('gexRefreshBtn');
+  if(badge){ badge.textContent = '⏳ جاري...'; badge.style.background=''; badge.style.color=''; }
   if(btn)  { btn.textContent = '⏳'; btn.disabled = true; }
 
   try {
+    // Cache 15 دقيقة
     var now = Date.now();
-    
-    if(gexCache[sym] && (now - gexCache[sym].ts) < 5*60*1000) {
+    if(gexCache[sym] && (now - gexCache[sym].ts) < 15*60*1000) {
       gexRenderData(gexCache[sym].data);
       if(badge){ badge.textContent='✅ Cache'; badge.style.background='rgba(16,217,163,0.1)'; badge.style.color='#10D9A3'; }
       if(btn){ btn.textContent='🔄 تحديث'; btn.disabled=false; }
       return;
     }
 
-    var res = await fetch('/api/gex?symbol=' + sym + '&_=' + Date.now(), {cache: 'no-store'});
-    var d = await res.json();
-    
-    if(!d.ok || !d.data) {
-      throw new Error(d.error || 'لا توجد بيانات من Tradier');
+    // جلب أول انتهاء
+    var data = await gexFetchChain(sym);
+    var result = data?.optionChain?.result?.[0];
+    if(!result) throw new Error('لا بيانات');
+
+    var spot = result.quote?.regularMarketPrice || 0;
+    if(!spot) throw new Error('لا يوجد سعر');
+
+    // أقرب 3 انتهاءات
+    var expirations = (result.expirationDates || []).slice(0,3);
+    var allContracts = [];
+
+    // جلب كل انتهاء
+    for(var i=0; i<expirations.length; i++) {
+      try {
+        var expData = await gexFetchChain(sym, expirations[i]);
+        var expResult = expData?.optionChain?.result?.[0];
+        if(!expResult?.options?.[0]) continue;
+
+        var opts = expResult.options[0];
+        var expDate = new Date(expirations[i]*1000).toISOString().split('T')[0];
+        var T = Math.max(0.001, (expirations[i] - now/1000) / (365*86400));
+
+        (opts.calls||[]).forEach(function(c){
+          var gamma = calcGamma(spot, c.strike, T, c.impliedVolatility||0.3);
+          allContracts.push({type:'call', strike:c.strike, oi:c.openInterest||0, gamma:gamma, iv:c.impliedVolatility||0, exp:expDate});
+        });
+        (opts.puts||[]).forEach(function(p){
+          var gamma = calcGamma(spot, p.strike, T, p.impliedVolatility||0.3);
+          allContracts.push({type:'put', strike:p.strike, oi:p.openInterest||0, gamma:gamma, iv:p.impliedVolatility||0, exp:expDate});
+        });
+      } catch(e){ continue; }
     }
 
-    gexCache[sym] = {data: d.data, ts: Date.now()};
-    gexRenderData(d.data);
-    
-    if(badge){ 
-      badge.textContent = '✅ Tradier'; 
-      badge.style.background = 'rgba(16,217,163,0.1)'; 
-      badge.style.color = '#10D9A3'; 
+    if(!allContracts.length) throw new Error('لا توجد عقود');
+
+    // حساب GEX لكل Strike
+    var gexMap = {};
+    allContracts.forEach(function(c){
+      var key = c.strike.toString();
+      if(!gexMap[key]) gexMap[key] = {strike:c.strike, callGEX:0, putGEX:0, callOI:0, putOI:0, netGEX:0, iv:0, ivCount:0};
+      var gexValue = c.oi * c.gamma * 100 * spot;
+      if(c.type==='call'){ gexMap[key].callGEX+=gexValue; gexMap[key].callOI+=c.oi; }
+      else               { gexMap[key].putGEX+=gexValue;  gexMap[key].putOI+=c.oi;  }
+      if(c.iv>0){ gexMap[key].iv+=c.iv; gexMap[key].ivCount++; }
+    });
+
+    var strikes = Object.values(gexMap).map(function(s){
+      s.netGEX = s.callGEX - s.putGEX;
+      s.avgIV  = s.ivCount>0 ? (s.iv/s.ivCount*100).toFixed(1) : null;
+      return s;
+    }).sort(function(a,b){return a.strike-b.strike;});
+
+    var totalCallGEX = strikes.reduce(function(s,x){return s+x.callGEX;},0);
+    var totalPutGEX  = strikes.reduce(function(s,x){return s+x.putGEX;},0);
+    var totalNetGEX  = totalCallGEX - totalPutGEX;
+
+    var callWall = strikes.filter(function(s){return s.strike>spot;}).sort(function(a,b){return b.callGEX-a.callGEX;})[0];
+    var putWall  = strikes.filter(function(s){return s.strike<spot;}).sort(function(a,b){return b.putGEX-a.putGEX;})[0];
+
+    // HVL
+    var hvl = null;
+    for(var j=1; j<strikes.length; j++){
+      if(strikes[j-1].netGEX<0 && strikes[j].netGEX>=0){ hvl=strikes[j].strike; break; }
     }
+    if(!hvl) hvl = strikes.reduce(function(p,c){return Math.abs(c.netGEX)<Math.abs(p.netGEX)?c:p;}).strike;
+
+    var isLongGamma   = totalNetGEX > 0;
+    var gexRatio      = totalPutGEX>0 ? (totalCallGEX/totalPutGEX).toFixed(2) : '—';
+    var gammaRegimeAr = isLongGamma
+      ? '🟢 Long Gamma — حركة محدودة ومستقرة'
+      : '🔴 Short Gamma — تقلبات عالية';
+
+    var topStrikes = [...strikes]
+      .sort(function(a,b){return Math.abs(b.netGEX)-Math.abs(a.netGEX);})
+      .slice(0,20)
+      .sort(function(a,b){return b.strike-a.strike;});
+
+    var gexData = {
+      symbol:sym, spot,
+      totalCallGEX, totalPutGEX, totalNetGEX,
+      gexRatio, gammaRegime: isLongGamma?'LONG GAMMA':'SHORT GAMMA',
+      gammaRegimeAr, isLongGamma,
+      callWall: callWall?.strike||null,
+      putWall:  putWall?.strike||null,
+      hvl, aboveHVL: spot>(hvl||0),
+      strikes: topStrikes,
+      contractCount: allContracts.length,
+      source: 'Yahoo Finance',
+      ts: Date.now(),
+    };
+
+    // Cache
+    gexCache[sym] = {data: gexData, ts: Date.now()};
+
+    gexRenderData(gexData);
+    if(badge){ badge.textContent='✅ Yahoo Finance'; badge.style.background='rgba(16,217,163,0.1)'; badge.style.color='#10D9A3'; }
 
   } catch(e) {
-    if(badge){ badge.textContent = '❌ ' + e.message; badge.style.color = '#F75555'; }
-    document.getElementById('gexHeatmap').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">' + e.message + '</div>';
+    if(badge){ badge.textContent='❌ '+e.message; badge.style.color='#F75555'; }
+    document.getElementById('gexHeatmap').innerHTML =
+      '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">'+e.message+'</div>';
     console.error('GEX error:', e);
   }
-  if(btn){ btn.textContent = '🔄 تحديث'; btn.disabled = false; }
+  if(btn){ btn.textContent='🔄 تحديث'; btn.disabled=false; }
 }
 
 function gexRenderData(g) {
   if(!g) return;
 
+  // Key Levels
   document.getElementById('gexCallWall').textContent = g.callWall ? '$'+g.callWall : '—';
   document.getElementById('gexPutWall').textContent  = g.putWall  ? '$'+g.putWall  : '—';
   document.getElementById('gexHVL').textContent      = g.hvl      ? '$'+g.hvl      : '—';
 
+  // HVL Status
   var hvlStatus = document.getElementById('gexHVLStatus');
   if(hvlStatus && g.hvl){
     if(g.aboveHVL){ hvlStatus.textContent='🟢 فوق HVL — مستقر'; hvlStatus.style.background='rgba(16,217,163,0.15)'; hvlStatus.style.color='#10D9A3'; }
-    else          { hvlStatus.textContent='🔴 تحت HVL — متقلب'; hvlStatus.style.background='rgba(247,85,85,0.15)'; hvlStatus.style.color='#F75555'; }
+    else          { hvlStatus.textContent='🔴 تحت HVL — متقلب'; hvlStatus.style.background='rgba(247,85,85,0.15)';  hvlStatus.style.color='#F75555'; }
   }
 
+  // Gamma Regime
   var regimeEl = document.getElementById('gexRegime');
   if(regimeEl){
-    var isLong = g.isLongGamma || (g.totalNetGEX > 0);
-    regimeEl.textContent = isLong ? '🟢 Long Gamma — حركة محدودة ومستقرة' : '🔴 Short Gamma — تقلبات عالية';
-    regimeEl.style.background = isLong ? 'rgba(16,217,163,0.12)' : 'rgba(247,85,85,0.12)';
-    regimeEl.style.color = isLong ? '#10D9A3' : '#F75555';
-    regimeEl.style.border = '1px solid ' + (isLong ? 'rgba(16,217,163,0.3)' : 'rgba(247,85,85,0.3)');
+    regimeEl.textContent = g.gammaRegimeAr;
+    regimeEl.style.background = g.isLongGamma?'rgba(16,217,163,0.12)':'rgba(247,85,85,0.12)';
+    regimeEl.style.color      = g.isLongGamma?'#10D9A3':'#F75555';
+    regimeEl.style.border     = '1px solid '+(g.isLongGamma?'rgba(16,217,163,0.3)':'rgba(247,85,85,0.3)');
   }
 
+  // Stats
   var netVal = document.getElementById('gexNetValue');
-  if(netVal){ netVal.textContent = gexFmtNum(g.totalNetGEX || 0); netVal.style.color = (g.totalNetGEX > 0) ? '#10D9A3' : '#F75555'; }
-  
+  if(netVal){ netVal.textContent=gexFmtNum(g.totalNetGEX); netVal.style.color=g.isLongGamma?'#10D9A3':'#F75555'; }
   var ratioEl = document.getElementById('gexRatio');
-  if(ratioEl) ratioEl.textContent = g.gexRatio || '—';
-  
+  if(ratioEl) ratioEl.textContent = g.gexRatio||'—';
   var srcEl = document.getElementById('gexSource');
-  if(srcEl) srcEl.textContent = 'Tradier';
+  if(srcEl) srcEl.textContent = 'Yahoo Finance';
 
+  // Sentiment Label & Bar
   var sentLabel = document.getElementById('gexSentLabel');
-  var isLong = g.isLongGamma || (g.totalNetGEX > 0);
-  if(sentLabel){ sentLabel.textContent = isLong ? 'Bullish +' : 'Bearish -'; sentLabel.style.color = isLong ? '#10D9A3' : '#F75555'; }
-  
+  if(sentLabel){ sentLabel.textContent=g.isLongGamma?'Bullish +':'Bearish -'; sentLabel.style.color=g.isLongGamma?'#10D9A3':'#F75555'; }
   var netBar = document.getElementById('gexNetBar');
   if(netBar){
-    var totalAbs = Math.abs(g.totalCallGEX || 0) + Math.abs(g.totalPutGEX || 0);
-    var callPct = totalAbs > 0 ? Math.round(Math.abs(g.totalCallGEX || 0) / totalAbs * 100) : 50;
-    callPct = Math.max(5, Math.min(95, callPct));
-    netBar.style.width = callPct + '%';
-    netBar.style.background = callPct > 50 ? 'linear-gradient(90deg,#10D9A3,#059669)' : 'linear-gradient(90deg,#F75555,#DC2626)';
+    var totalAbs = Math.abs(g.totalCallGEX)+Math.abs(g.totalPutGEX);
+    var callPct  = totalAbs>0 ? Math.round(g.totalCallGEX/totalAbs*100) : 50;
+    callPct = Math.max(5,Math.min(95,callPct));
+    netBar.style.width      = callPct+'%';
+    netBar.style.background = callPct>50?'linear-gradient(90deg,#10D9A3,#059669)':'linear-gradient(90deg,#F75555,#DC2626)';
   }
-  
-  document.getElementById('gexCallTotal').textContent = gexFmtNum(g.totalCallGEX || 0);
-  document.getElementById('gexPutTotal').textContent  = gexFmtNum(g.totalPutGEX || 0);
+  document.getElementById('gexCallTotal').textContent = gexFmtNum(g.totalCallGEX);
+  document.getElementById('gexPutTotal').textContent  = gexFmtNum(g.totalPutGEX);
 
+  // Heatmap
   gexRenderHeatmap(g);
 }
 
 function gexRenderHeatmap(g) {
   var container = document.getElementById('gexHeatmap');
-  if(!container || !g.strikes || !g.strikes.length) return;
+  if(!container||!g.strikes||!g.strikes.length) return;
 
-  var spot = g.spot || 0;
-  var maxAbs = Math.max.apply(null, g.strikes.map(function(s){return Math.abs(s.netGEX || 0);}));
-  if(maxAbs === 0) maxAbs = 1;
+  var spot   = g.spot;
+  var maxAbs = Math.max.apply(null, g.strikes.map(function(s){return Math.abs(s.netGEX);}));
+  if(maxAbs===0) maxAbs=1;
 
   var html = '<div style="display:grid;grid-template-columns:70px 1fr 70px 60px;gap:4px;padding:6px 8px;font-size:9px;color:var(--text-muted);font-family:monospace;border-bottom:1px solid var(--border-subtle);margin-bottom:4px"><span>STRIKE</span><span>GEX Bar</span><span style="text-align:center">NET GEX</span><span style="text-align:center">OI</span></div>';
 
   g.strikes.forEach(function(s){
-    var isAbove = s.strike > spot;
-    var isSpot = spot > 0 && Math.abs(s.strike - spot) / spot < 0.005;
-    var isCallW = s.strike === g.callWall;
-    var isPutW = s.strike === g.putWall;
-    var isHVL = s.strike === g.hvl;
-    var isBull = s.netGEX >= 0;
-    var barPct = Math.round(Math.abs(s.netGEX) / maxAbs * 100);
-    barPct = Math.max(2, barPct);
+    var isAbove   = s.strike > spot;
+    var isSpot    = Math.abs(s.strike-spot)/spot < 0.005;
+    var isCallW   = s.strike === g.callWall;
+    var isPutW    = s.strike === g.putWall;
+    var isHVL     = s.strike === g.hvl;
+    var isBull    = s.netGEX >= 0;
+    var barPct    = Math.round(Math.abs(s.netGEX)/maxAbs*100);
+    barPct        = Math.max(2,barPct);
 
-    var rowBg = isSpot ? 'rgba(212,175,55,0.12)' : isCallW ? 'rgba(247,85,85,0.08)' : isPutW ? 'rgba(16,217,163,0.08)' : isHVL ? 'rgba(245,158,11,0.08)' : 'transparent';
-    var sColor = isAbove ? '#F75555' : '#10D9A3';
-    var nColor = isBull ? '#10D9A3' : '#F75555';
-    var bColor = isBull ? '#10D9A3' : '#F75555';
+    var rowBg = isSpot?'rgba(212,175,55,0.12)':isCallW?'rgba(247,85,85,0.08)':isPutW?'rgba(16,217,163,0.08)':isHVL?'rgba(245,158,11,0.08)':'transparent';
+    var sColor= isAbove?'#F75555':'#10D9A3';
+    var nColor= isBull?'#10D9A3':'#F75555';
+    var bColor= isBull?'#10D9A3':'#F75555';
 
-    var badge = '';
-    if(isSpot)  badge = '<span style="font-size:8px;background:rgba(212,175,55,0.2);color:#D4AF37;padding:1px 4px;border-radius:3px">SPOT</span>';
-    if(isCallW) badge = '<span style="font-size:8px;background:rgba(247,85,85,0.2);color:#F75555;padding:1px 4px;border-radius:3px">CALL W</span>';
-    if(isPutW)  badge = '<span style="font-size:8px;background:rgba(16,217,163,0.2);color:#10D9A3;padding:1px 4px;border-radius:3px">PUT W</span>';
-    if(isHVL)   badge = '<span style="font-size:8px;background:rgba(245,158,11,0.2);color:#F59E0B;padding:1px 4px;border-radius:3px">HVL⚡</span>';
+    var badge='';
+    if(isSpot)  badge='<span style="font-size:8px;background:rgba(212,175,55,0.2);color:#D4AF37;padding:1px 4px;border-radius:3px">SPOT</span>';
+    if(isCallW) badge='<span style="font-size:8px;background:rgba(247,85,85,0.2);color:#F75555;padding:1px 4px;border-radius:3px">CALL W</span>';
+    if(isPutW)  badge='<span style="font-size:8px;background:rgba(16,217,163,0.2);color:#10D9A3;padding:1px 4px;border-radius:3px">PUT W</span>';
+    if(isHVL)   badge='<span style="font-size:8px;background:rgba(245,158,11,0.2);color:#F59E0B;padding:1px 4px;border-radius:3px">HVL⚡</span>';
 
-    var totalOI = (s.callOI || 0) + (s.putOI || 0);
-    var oiStr = totalOI >= 1e6 ? (totalOI/1e6).toFixed(1)+'M' : totalOI >= 1e3 ? (totalOI/1e3).toFixed(0)+'K' : totalOI.toString();
+    var totalOI = (s.callOI+s.putOI);
+    var oiStr   = totalOI>=1e6?(totalOI/1e6).toFixed(1)+'M':totalOI>=1e3?(totalOI/1e3).toFixed(0)+'K':totalOI.toString();
 
     html += '<div style="display:grid;grid-template-columns:70px 1fr 70px 60px;gap:4px;padding:7px 8px;background:'+rowBg+';border-radius:6px;margin-bottom:2px;align-items:center">';
     html += '<div style="font-family:monospace;font-size:12px;font-weight:700;color:'+sColor+'">';
@@ -2050,264 +2584,7 @@ async function gexRefresh() {
   await gexLoad(gexActiveSym);
 }
 
-// ==========================================
-// OI Flow - باستخدام Tradier API
-// ==========================================
-var oiActiveSym = 'SPY';
-var oiActiveType = 'all';
-var oiData = null;
-var oiCache = {};
 
-function oiSymSelect(el, sym) {
-  document.querySelectorAll('[onclick*="oiSymSelect"]').forEach(function(c){c.classList.remove('on');});
-  el.classList.add('on');
-  oiActiveSym = sym;
-  oiLoad(sym);
-}
-
-function oiTypeFilter(el, type) {
-  document.querySelectorAll('[onclick*="oiTypeFilter"]').forEach(function(c){c.classList.remove('on');});
-  el.classList.add('on');
-  oiActiveType = type;
-  if(oiData) oiRender(oiData);
-}
-
-async function oiLoad(sym) {
-  sym = sym || oiActiveSym;
-  var badge = document.getElementById('oiBadge');
-  var btn = document.getElementById('oiRefreshBtn');
-  if(badge) badge.textContent = '⏳ جاري...';
-  if(btn) { btn.textContent = '⏳'; btn.disabled = true; }
-
-  try {
-    var now = Date.now();
-    
-    if(oiCache[sym] && (now - oiCache[sym].ts) < 5*60*1000) {
-      oiData = oiCache[sym].data;
-      oiRender(oiData);
-      if(badge) { badge.textContent = '✅ Cache'; badge.style.background = 'rgba(16,217,163,0.1)'; badge.style.color = '#10D9A3'; }
-      if(btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
-      return;
-    }
-
-    var res = await fetch('/api/oi-flow?symbol=' + sym + '&_=' + Date.now(), {cache: 'no-store'});
-    var d = await res.json();
-    
-    if(!d.ok || !d.data) {
-      throw new Error(d.error || 'لا توجد بيانات من Tradier');
-    }
-
-    oiData = d.data;
-    oiCache[sym] = {data: d.data, ts: Date.now()};
-    oiRender(oiData);
-    
-    if(badge) {
-      badge.textContent = '✅ Tradier';
-      badge.style.background = 'rgba(16,217,163,0.1)';
-      badge.style.color = '#10D9A3';
-    }
-
-  } catch(e) {
-    if(badge) { badge.textContent = '❌ ' + e.message; badge.style.color = '#F75555'; }
-    document.getElementById('oiList').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">' + e.message + '</div>';
-    console.error('OI Flow error:', e);
-  }
-  if(btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
-}
-
-function oiRender(data) {
-  if(!data || !data.strikes) return;
-  var spot = data.spot || 0;
-
-  var strikes = data.strikes.filter(function(s) {
-    if(oiActiveType === 'call') return s.type === 'call';
-    if(oiActiveType === 'put') return s.type === 'put';
-    return true;
-  });
-
-  if(!strikes.length) {
-    document.getElementById('oiList').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">لا توجد بيانات</div>';
-    return;
-  }
-
-  var topCall = data.strikes.filter(function(s){return s.type === 'call';}).sort(function(a,b){return b.oi - a.oi;})[0];
-  var topPut = data.strikes.filter(function(s){return s.type === 'put';}).sort(function(a,b){return b.oi - a.oi;})[0];
-
-  document.getElementById('oiTopCall').textContent = topCall ? '$' + topCall.strike : '—';
-  document.getElementById('oiTopCallOI').textContent = topCall ? topCall.oi.toLocaleString() + ' عقد' : '—';
-  document.getElementById('oiTopPut').textContent = topPut ? '$' + topPut.strike : '—';
-  document.getElementById('oiTopPutOI').textContent = topPut ? topPut.oi.toLocaleString() + ' عقد' : '—';
-
-  var maxOI = Math.max.apply(null, strikes.map(function(s){return s.oi;}));
-  if(maxOI === 0) maxOI = 1;
-
-  var html = '';
-  strikes.forEach(function(s) {
-    var isCall = s.type === 'call';
-    var color = isCall ? '#10D9A3' : '#F75555';
-    var bg = isCall ? 'rgba(16,217,163,0.06)' : 'rgba(247,85,85,0.06)';
-    var barColor = isCall ? 'linear-gradient(90deg,#10D9A3,#059669)' : 'linear-gradient(90deg,#F75555,#DC2626)';
-    var barPct = Math.round(s.oi / maxOI * 100);
-    barPct = Math.max(3, barPct);
-    var isAbove = spot > 0 && s.strike > spot;
-    var strikeColor = isAbove ? '#F75555' : '#10D9A3';
-    var oiStr = s.oi >= 1e6 ? (s.oi/1e6).toFixed(1)+'M' : s.oi >= 1e3 ? (s.oi/1e3).toFixed(0)+'K' : s.oi.toString();
-
-    html += '<div style="display:grid;grid-template-columns:70px 50px 1fr 70px 60px;gap:4px;padding:8px 12px;background:'+bg+';border-bottom:1px solid var(--border-subtle);align-items:center">';
-    html += '<div style="font-family:monospace;font-size:12px;font-weight:700;color:'+strikeColor+'">$'+s.strike+'</div>';
-    html += '<div style="font-family:monospace;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:'+(isCall?'rgba(16,217,163,0.15)':'rgba(247,85,85,0.15)')+';color:'+color+';text-align:center">'+(isCall?'CALL':'PUT')+'</div>';
-    html += '<div style="position:relative;height:12px;background:var(--bg-elevated);border-radius:3px;overflow:hidden"><div style="position:absolute;left:0;top:0;height:100%;width:'+barPct+'%;background:'+barColor+';opacity:0.8;border-radius:3px"></div></div>';
-    html += '<div style="font-family:monospace;font-size:11px;font-weight:700;color:'+color+';text-align:center">'+oiStr+'</div>';
-    html += '<div style="font-family:monospace;font-size:10px;color:var(--text-muted);text-align:center">'+(s.iv || '—')+'</div>';
-    html += '</div>';
-  });
-
-  document.getElementById('oiList').innerHTML = html;
-}
-
-async function oiRefresh() {
-  delete oiCache[oiActiveSym];
-  await oiLoad(oiActiveSym);
-}
-
-// ==========================================
-// COT Analysis JavaScript
-// ==========================================
-var cotActiveFilter = 'ALL';
-var cotData = null;
-
-var COT_MARKETS = {
-  'SP500': {name:'S&P 500 (E-Mini)', emoji:'📊', option:'SPX/US500 Options'},
-  'NASDAQ': {name:'Nasdaq 100 (E-Mini)', emoji:'💻', option:'NDX/QQQ Options'},
-  'DOW': {name:'Dow Jones (E-Mini)', emoji:'🏭', option:'DJI Options'},
-  'GOLD': {name:'Gold Futures', emoji:'🥇', option:'GLD/XAUUSD Options'},
-  'DXY': {name:'US Dollar Index', emoji:'💵', option:'Dollar Options'},
-};
-
-function cotFilter(el, market){
-  document.querySelectorAll('[onclick*="cotFilter"]').forEach(function(c){ c.classList.remove('on'); });
-  el.classList.add('on');
-  cotActiveFilter = market;
-  if(cotData) cotRender(cotData);
-}
-
-async function cotLoad(){
-  var badge = document.getElementById('cotBadge');
-  if(badge){ badge.textContent = '⏳ جاري...'; badge.style.color = ''; }
-  try {
-    var res = await fetch('/api/cot?action=analyze&_=' + Date.now(), {cache: 'no-store'});
-    var d = await res.json();
-    if(!d.ok || !d.data) {
-      if(badge){ badge.textContent = '❌ ' + (d.message || 'خطأ'); badge.style.color = '#F75555'; }
-      document.getElementById('cotCards').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:12px">' + (d.message || 'لا توجد بيانات') + '</div>';
-      return;
-    }
-    cotData = d.data;
-    if(badge){
-      badge.textContent = d.cached ? '✅ Cache' : '✅ CFTC Live';
-      badge.style.background = 'rgba(16,217,163,0.1)';
-      badge.style.color = '#10D9A3';
-    }
-    cotRender(cotData);
-  } catch(e) {
-    if(badge){ badge.textContent = '❌ خطأ'; badge.style.color = '#F75555'; }
-    console.error('COT error:', e);
-  }
-}
-
-function cotRender(data){
-  var filtered = cotActiveFilter === 'ALL' ? data : data.filter(function(a){ return a.market === cotActiveFilter; });
-  if(!filtered.length) {
-    document.getElementById('cotCards').innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted)">لا توجد بيانات</div>';
-    return;
-  }
-  var html = '';
-  filtered.forEach(function(a){
-    var m = COT_MARKETS[a.market] || {name: a.market, emoji: '📊', option: 'Options'};
-    var isCall = a.signal === 'CALL';
-    var isPut = a.signal === 'PUT';
-    var isNeutral = a.signal === 'NEUTRAL';
-    var color = isCall ? '#10D9A3' : isPut ? '#F75555' : '#D4AF37';
-    var bg = isCall ? 'rgba(16,217,163,0.06)' : isPut ? 'rgba(247,85,85,0.06)' : 'rgba(212,175,55,0.04)';
-    var border = isCall ? 'rgba(16,217,163,0.2)' : isPut ? 'rgba(247,85,85,0.2)' : 'rgba(212,175,55,0.15)';
-    var lfChange = a.lf.change >= 0 ? '+' + a.lf.change.toLocaleString() : a.lf.change.toLocaleString();
-    var oiChange = a.oi.change >= 0 ? '+' + a.oi.change.toLocaleString() : a.oi.change.toLocaleString();
-    var lfPct = a.lf.long + a.lf.short > 0 ? Math.round(a.lf.long / (a.lf.long + a.lf.short) * 100) : 50;
-    html += '<div style="background:'+bg+';border:1px solid '+border+';border-radius:14px;padding:16px;margin-bottom:12px">';
-    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">';
-    html += '<div style="display:flex;align-items:center;gap:8px">';
-    html += '<span style="font-size:20px">'+m.emoji+'</span>';
-    html += '<div><div style="font-family:var(--font-display);font-weight:700;font-size:14px">'+m.name+'</div>';
-    html += '<div style="font-size:10px;color:var(--text-muted);font-family:monospace">'+a.reportDate+'</div></div>';
-    html += '</div>';
-    html += '<div style="text-align:right">';
-    html += '<div style="font-size:13px;font-weight:700;color:'+color+'">'+a.signalAr+'</div>';
-    html += '<div style="font-size:10px;color:var(--text-muted)">ثقة: '+a.confidence+'</div>';
-    html += '</div></div>';
-    html += '<div style="margin-bottom:10px">';
-    html += '<div style="display:flex;justify-content:space-between;font-size:10px;font-family:monospace;margin-bottom:4px">';
-    html += '<span style="color:#10D9A3">🟢 Long '+a.lf.long.toLocaleString()+'</span>';
-    html += '<span style="color:var(--text-muted)">Net: <b style="color:'+color+'">'+a.lf.net.toLocaleString()+'</b></span>';
-    html += '<span style="color:#F75555">Short '+a.lf.short.toLocaleString()+' 🔴</span>';
-    html += '</div>';
-    html += '<div style="height:8px;background:var(--bg-elevated);border-radius:4px;overflow:hidden">';
-    html += '<div style="height:100%;width:'+lfPct+'%;background:linear-gradient(90deg,#10D9A3,#059669);border-radius:4px;transition:width 0.5s"></div>';
-    html += '</div>';
-    html += '<div style="display:flex;justify-content:space-between;margin-top:3px;font-size:9px;font-family:monospace;color:var(--text-muted)">';
-    html += '<span>Leveraged Funds هذا الأسبوع: <b style="color:'+color+'">'+lfChange+'</b></span>';
-    html += '<span>OI: '+oiChange+'</span>';
-    html += '</div></div>';
-    if(!isNeutral) {
-      html += '<div style="background:'+(isCall?'rgba(16,217,163,0.1)':'rgba(247,85,85,0.1)')+';border:1px solid '+border+';border-radius:10px;padding:10px 12px">';
-      html += '<div style="font-size:12px;font-weight:700;color:'+color+';margin-bottom:6px">🎯 التوصية للأوبشن:</div>';
-      html += '<div style="font-size:12px;color:var(--text-secondary);line-height:1.7">';
-      html += '• النوع: <b style="color:'+color+'">'+(isCall?'CALL 📈':'PUT 📉')+' — '+m.option+'</b><br>';
-      html += '• المدة: <b>'+a.durationAr+'</b><br>';
-      html += '• الثقة: <b>'+a.confidence+'</b>';
-      html += '</div></div>';
-    } else {
-      html += '<div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);border-radius:10px;padding:10px 12px;font-size:12px;color:#F59E0B">';
-      html += '⚠️ '+a.durationAr;
-      html += '</div>';
-    }
-    html += '</div>';
-  });
-  document.getElementById('cotCards').innerHTML = html;
-}
-
-async function cotSend(){
-  var btn = event.target;
-  btn.textContent = '⏳ جاري الإرسال...';
-  try {
-    var res = await fetch('/api/cot?action=send');
-    var d = await res.json();
-    btn.textContent = d.ok ? '✅ تم الإرسال!' : '❌ فشل';
-  } catch(e) { btn.textContent = '❌ خطأ'; }
-  setTimeout(function(){ btn.textContent = '📨 إرسال Telegram'; }, 3000);
-}
-
-// ==========================================
-// functions for symbol loading (stub)
-// ==========================================
-async function loadSymbol(sym){
-  showToast('جاري تحميل ' + sym + '...', '');
-  // مؤقتاً: يتم التحميل الفعلي من خلال التحليل
-  state.currentSymbol = sym;
-  document.getElementById('symbolSection').classList.remove('hidden');
-  document.getElementById('symbolTicker').textContent = sym;
-  // محاكاة بيانات
-  document.getElementById('priceCurrent').textContent = '$--';
-  document.getElementById('priceChange').textContent = '--';
-  startRealTime();
-}
-function loadAnalysisOptionsFlow(sym){
-  // stub
-}
-function loadPerformance(){}
-function requestPerfReport(){}
-function runBacktest(){}
-// ==========================================
-// end of file
 </script>
 </body>
 </html>
