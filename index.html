@@ -1392,38 +1392,57 @@ function flashEl(el,dir){el.style.color=dir>0?'#10D9A3':'#F75555';setTimeout(fun
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rtRunning)rtUpdate();});
 
 // ═══════════════════════════════════════════════════════
+// ✅ startRealTime — تعريف قبل الاستدعاء
+// ═══════════════════════════════════════════════════════
+function startRealTime(){
+    rtLastPrice = null;
+    rtRunning = true;
+    if(rtInterval) clearInterval(rtInterval);
+    document.getElementById('rtBadge').style.display = 'inline-flex';
+    function scheduleNext(){
+        if(!rtRunning) return;
+        rtInterval = setTimeout(function(){
+            rtUpdate().then(scheduleNext).catch(scheduleNext);
+        }, 10000);
+    }
+    rtUpdate().then(scheduleNext).catch(scheduleNext);
+}
+
+// ═══════════════════════════════════════════════════════
 // ✅ rtUpdate — يستخدم /api/quote (Tradier عبر السيرفر)
 // ═══════════════════════════════════════════════════════
 async function rtUpdate(){
-if(!state.currentSymbol)return;
-try{
-// ✅ تم الاستبدال: /api/quote (Tradier عبر السيرفر) بدل Yahoo مباشرة من المتصفح
-var res=await fetch('/api/quote?symbol='+encodeURIComponent(state.currentSymbol)+'&_='+Date.now(),{cache:'no-store'});
-if(!res.ok)return;
-var d=await res.json();
-if(!d.ok||d.price==null)return;
-var newPrice=d.price;
-var chg=d.change||0, chgPct=d.changePercent||0;
-var priceEl=document.getElementById('priceCurrent');
-if(rtLastPrice!==null&&newPrice!==rtLastPrice)flashEl(priceEl,newPrice-rtLastPrice);
-rtLastPrice=newPrice;
-priceEl.textContent='$'+newPrice.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-var isUp=chg>=0,ce=document.getElementById('priceChange');
-ce.textContent=(isUp?'+':'')+chg.toFixed(2)+' ('+(isUp?'+':'')+chgPct.toFixed(2)+'%)';
-ce.className='price-change '+(isUp?'up':'down');
-var H=d.high||newPrice,Lo=d.low||newPrice;
-document.getElementById('statHigh').textContent='$'+H.toFixed(2);
-document.getElementById('statLow').textContent='$'+Lo.toFixed(2);
-if(d.volume){
-var v=d.volume;
-document.getElementById('statVol').textContent=v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
-}
-var pivot=(H+Lo+newPrice)/3,r1=2*pivot-Lo,r2=pivot+(H-Lo),s1=2*pivot-H,s2=pivot-(H-Lo);
-var f2=function(v){return'$'+v.toFixed(2);};
-document.getElementById('llRes2').textContent=f2(r2);document.getElementById('llRes1').textContent=f2(r1);
-document.getElementById('llPivot').textContent=f2(pivot);document.getElementById('llSup1').textContent=f2(s1);document.getElementById('llSup2').textContent=f2(s2);
-generateSignal({price:newPrice,changePercent:chgPct,levels:{pivot:pivot.toFixed(2),res1:r1.toFixed(2),sup1:s1.toFixed(2)},indicators:{}});
-}catch(e){}
+    if(!state.currentSymbol) return;
+    try{
+        var res = await fetch('/api/quote?symbol=' + encodeURIComponent(state.currentSymbol) + '&_=' + Date.now(), {cache: 'no-store'});
+        if(!res.ok) return;
+        var d = await res.json();
+        if(!d.ok || d.price == null) return;
+        var newPrice = d.price;
+        var chg = d.change || 0, chgPct = d.changePercent || 0;
+        var priceEl = document.getElementById('priceCurrent');
+        if(rtLastPrice !== null && newPrice !== rtLastPrice) flashEl(priceEl, newPrice - rtLastPrice);
+        rtLastPrice = newPrice;
+        priceEl.textContent = '$' + newPrice.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        var isUp = chg >= 0, ce = document.getElementById('priceChange');
+        ce.textContent = (isUp ? '+' : '') + chg.toFixed(2) + ' (' + (isUp ? '+' : '') + chgPct.toFixed(2) + '%)';
+        ce.className = 'price-change ' + (isUp ? 'up' : 'down');
+        var H = d.high || newPrice, Lo = d.low || newPrice;
+        document.getElementById('statHigh').textContent = '$' + H.toFixed(2);
+        document.getElementById('statLow').textContent = '$' + Lo.toFixed(2);
+        if(d.volume){
+            var v = d.volume;
+            document.getElementById('statVol').textContent = v >= 1e9 ? (v/1e9).toFixed(1) + 'B' : v >= 1e6 ? (v/1e6).toFixed(1) + 'M' : (v/1e3).toFixed(0) + 'K';
+        }
+        var pivot = (H + Lo + newPrice) / 3, r1 = 2 * pivot - Lo, r2 = pivot + (H - Lo), s1 = 2 * pivot - H, s2 = pivot - (H - Lo);
+        var f2 = function(v){ return '$' + v.toFixed(2); };
+        document.getElementById('llRes2').textContent = f2(r2);
+        document.getElementById('llRes1').textContent = f2(r1);
+        document.getElementById('llPivot').textContent = f2(pivot);
+        document.getElementById('llSup1').textContent = f2(s1);
+        document.getElementById('llSup2').textContent = f2(s2);
+        generateSignal({price: newPrice, changePercent: chgPct, levels: {pivot: pivot.toFixed(2), res1: r1.toFixed(2), sup1: s1.toFixed(2)}, indicators: {}});
+    } catch(e){}
 }
 
 async function loadAnalysisOptionsFlow(sym){
@@ -1660,6 +1679,72 @@ btn.textContent='▶ تشغيل';btn.disabled=false;
 }
 var ofActiveFilter='all',ofActiveSymbol='ALL';
 var ofRealData=[];
+
+// ✅ بيانات تجريبية لـ Options Flow (fallback)
+function getDemoOptionsFlow(){
+    return [
+        {
+            symbol: 'SPY',
+            sentimentSignal: 'CALL',
+            sentimentAr: 'صعودي',
+            pcRatio: 0.64,
+            callCount: 1247,
+            putCount: 798,
+            callPct: 61,
+            avgIV: 22.5,
+            nearExp: '2026-07-17',
+            topCalls: [
+                {strike: 755, exp: '2026-07-17', oi: 12470, iv: '24.1%'},
+                {strike: 760, exp: '2026-07-17', oi: 9830, iv: '23.5%'},
+                {strike: 750, exp: '2026-07-17', oi: 8750, iv: '22.8%'}
+            ],
+            topPuts: [
+                {strike: 745, exp: '2026-07-17', oi: 11200, iv: '25.3%'},
+                {strike: 740, exp: '2026-07-17', oi: 8920, iv: '24.7%'},
+                {strike: 735, exp: '2026-07-17', oi: 7650, iv: '23.9%'}
+            ]
+        },
+        {
+            symbol: 'NVDA',
+            sentimentSignal: 'CALL',
+            sentimentAr: 'صعودي',
+            pcRatio: 0.52,
+            callCount: 856,
+            putCount: 445,
+            callPct: 66,
+            avgIV: 35.2,
+            nearExp: '2026-07-17',
+            topCalls: [
+                {strike: 140, exp: '2026-07-17', oi: 8560, iv: '36.1%'},
+                {strike: 145, exp: '2026-07-17', oi: 7420, iv: '35.5%'}
+            ],
+            topPuts: [
+                {strike: 135, exp: '2026-07-17', oi: 6830, iv: '37.2%'},
+                {strike: 130, exp: '2026-07-17', oi: 5210, iv: '36.8%'}
+            ]
+        },
+        {
+            symbol: 'TSLA',
+            sentimentSignal: 'PUT',
+            sentimentAr: 'هبوطي',
+            pcRatio: 1.35,
+            callCount: 234,
+            putCount: 316,
+            callPct: 43,
+            avgIV: 42.8,
+            nearExp: '2026-07-17',
+            topCalls: [
+                {strike: 280, exp: '2026-07-17', oi: 3240, iv: '44.1%'},
+                {strike: 290, exp: '2026-07-17', oi: 2860, iv: '43.5%'}
+            ],
+            topPuts: [
+                {strike: 270, exp: '2026-07-17', oi: 4560, iv: '45.3%'},
+                {strike: 260, exp: '2026-07-17', oi: 3980, iv: '44.7%'}
+            ]
+        }
+    ];
+}
+
 function ofFmtPrem(v){if(v>=1e6)return'$'+(v/1e6).toFixed(1)+'M';if(v>=1e3)return'$'+(v/1e3).toFixed(0)+'K';return'$'+v;}
 function ofCalcStats(data){
   var totalCalls=0,totalPuts=0;
@@ -1726,28 +1811,40 @@ function ofRenderReal(data){
 }
 function ofFilter(el,f){document.querySelectorAll('#ofFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveFilter=f;if(ofRealData.length)ofRenderReal(ofRealData);}
 function ofSymFilter(el,sym){document.querySelectorAll('#ofSymFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveSymbol=sym;if(ofRealData.length)ofRenderReal(ofRealData);}
+
+// ═══════════════════════════════════════════
+// ✅ ofRefresh — مع Fallback للبيانات التجريبية
+// ═══════════════════════════════════════════
 async function ofRefresh(){
 var btn=document.getElementById('ofRefreshBtn');
 var badge=document.getElementById('ofDataBadge');
-btn.textContent='⏳';btn.disabled=true;
+if(btn) { btn.textContent='⏳'; btn.disabled=true; }
+if(badge) badge.textContent='⏳ جاري...';
 try{
 var res=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
 var d=await res.json();
 if(d.ok&&d.data&&d.data.length){
   ofRealData=d.data;
   ofRenderReal(ofRealData);
-  if(badge){badge.textContent='✅ Massive API';badge.style.background='rgba(16,217,163,0.1)';badge.style.color='#10D9A3';}
+  if(badge){ badge.textContent='✅ Massive API'; badge.style.background='rgba(16,217,163,0.1)'; badge.style.color='#10D9A3'; }
   showToast('تم تحديث Options Flow ✓','success');
 }else{
-  if(badge)badge.textContent='❌ لا بيانات';
-  showToast('تعذّر جلب البيانات','error');
+  // ✅ Fallback: بيانات تجريبية
+  ofRealData=getDemoOptionsFlow();
+  ofRenderReal(ofRealData);
+  if(badge){ badge.textContent='⚠️ بيانات تجريبية'; badge.style.background='rgba(245,158,11,0.1)'; badge.style.color='#F59E0B'; }
+  showToast('⚠️ استخدام بيانات تجريبية للخيارات','');
 }
 }catch(e){
-  if(badge)badge.textContent='❌ خطأ';
-  showToast('خطأ في الاتصال','error');
+  // ✅ Fallback عند خطأ في الاتصال
+  ofRealData=getDemoOptionsFlow();
+  ofRenderReal(ofRealData);
+  if(badge){ badge.textContent='⚠️ تجريبية'; badge.style.background='rgba(245,158,11,0.1)'; badge.style.color='#F59E0B'; }
+  showToast('⚠️ خطأ في الاتصال - بيانات تجريبية','');
 }
-btn.textContent='🔄 تحديث';btn.disabled=false;
+if(btn) { btn.textContent='🔄 تحديث'; btn.disabled=false; }
 }
+
 var wlSymbols=JSON.parse(localStorage.getItem('tih_watchlist')||'["AAPL","MSFT","NVDA","TSLA","AMZN","GOOGL","META","AMD","AVGO","MRVL","SPX","NDX","DJI","VIX","BTC","ETH","XAUUSD"]');
 function wlRender(){
 var list=document.getElementById('wlList');
