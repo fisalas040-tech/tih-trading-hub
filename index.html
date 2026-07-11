@@ -1813,13 +1813,13 @@ function ofFilter(el,f){document.querySelectorAll('#ofFilter .fchip').forEach(fu
 function ofSymFilter(el,sym){document.querySelectorAll('#ofSymFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveSymbol=sym;if(ofRealData.length)ofRenderReal(ofRealData);}
 
 // ═══════════════════════════════════════════
-// ✅ ofRefresh — باستخدام Tradier API الحقيقي
+// ✅ ofRefresh — باستخدام Tradier API الحقيقي مع إصلاح الـ Badge
 // ═══════════════════════════════════════════
 async function ofRefresh(){
     var btn = document.getElementById('ofRefreshBtn');
     var badge = document.getElementById('ofDataBadge');
     if(btn) { btn.textContent = '⏳'; btn.disabled = true; }
-    if(badge) badge.textContent = '⏳ جاري...';
+    if(badge) { badge.textContent = '⏳ جاري...'; badge.style.background = ''; badge.style.color = ''; }
 
     try {
         // ✅ 1. محاولة جلب التدفق من Tradier (حساب حقيقي)
@@ -1846,12 +1846,19 @@ async function ofRefresh(){
         if(results.length > 0) {
             ofRealData = results;
             ofRenderReal(ofRealData);
+            // ✅ إصلاح الـ Badge: عرض Tradier API بنجاح
             if(badge) {
                 badge.textContent = '✅ Tradier API';
-                badge.style.background = 'rgba(16,217,163,0.1)';
+                badge.style.background = 'rgba(16,217,163,0.12)';
                 badge.style.color = '#10D9A3';
+                badge.style.border = '1px solid rgba(16,217,163,0.25)';
+                badge.style.borderRadius = '20px';
+                badge.style.padding = '3px 10px';
+                badge.style.fontSize = '11px';
+                badge.style.fontWeight = '700';
             }
             showToast('تم تحديث Options Flow من Tradier ✓', 'success');
+            if(btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
             return;
         }
 
@@ -1862,6 +1869,7 @@ async function ofRefresh(){
             badge.textContent = '⚠️ تجريبية';
             badge.style.background = 'rgba(245,158,11,0.1)';
             badge.style.color = '#F59E0B';
+            badge.style.border = '1px solid rgba(245,158,11,0.25)';
         }
         showToast('⚠️ Tradier لا يستجيب - عرض تجريبي', '');
 
@@ -1873,6 +1881,7 @@ async function ofRefresh(){
             badge.textContent = '❌ خطأ';
             badge.style.background = 'rgba(247,85,85,0.1)';
             badge.style.color = '#F75555';
+            badge.style.border = '1px solid rgba(247,85,85,0.25)';
         }
         showToast('❌ خطأ في الاتصال بـ Tradier', 'error');
     }
