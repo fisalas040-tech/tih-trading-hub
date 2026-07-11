@@ -696,19 +696,15 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 <div style="background:rgba(212,175,55,0.08);border:1px solid rgba(212,175,55,0.25);border-radius:10px;padding:10px;text-align:center;grid-column:1/-1"><div style="font-size:9px;color:#D4AF37;font-family:monospace;margin-bottom:3px">⚡ HVL — Gamma Flip</div><div style="display:flex;align-items:center;justify-content:center;gap:10px"><div id="gexHVL" style="font-family:monospace;font-size:18px;font-weight:700;color:#D4AF37">—</div><div id="gexHVLStatus" style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;font-family:monospace">—</div></div></div>
 </div>
 <div id="gexSummary" style="background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:12px;padding:14px;margin-bottom:12px">
-<!-- Gamma Regime -->
 <div id="gexRegime" style="text-align:center;padding:8px;border-radius:8px;margin-bottom:10px;font-size:13px;font-weight:700;font-family:monospace">—</div>
-<!-- Stats Row -->
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">
   <div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">NET GEX</div><div id="gexNetValue" style="font-family:monospace;font-size:12px;font-weight:700">—</div></div>
   <div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">GEX RATIO</div><div id="gexRatio" style="font-family:monospace;font-size:12px;font-weight:700;color:#D4AF37">—</div></div>
   <div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:var(--text-muted);font-family:monospace;margin-bottom:2px">SOURCE</div><div id="gexSource" style="font-family:monospace;font-size:10px;font-weight:700;color:#38BDF8">—</div></div>
 </div>
-<!-- GEX Bar -->
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-size:10px;color:var(--text-muted);font-family:monospace">FLOW BIAS</span><span id="gexSentLabel" style="font-size:11px;font-weight:700;font-family:monospace">—</span></div>
 <div style="height:8px;background:var(--bg-elevated);border-radius:4px;overflow:hidden;position:relative"><div id="gexNetBar" style="position:absolute;top:0;height:100%;border-radius:4px;transition:all 0.5s"></div><div style="position:absolute;top:0;left:50%;width:2px;height:100%;background:rgba(255,255,255,0.2)"></div></div>
 <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:9px;font-family:monospace"><span style="color:#F75555">🔴 Negative</span><span style="color:var(--text-muted)">Neutral</span><span style="color:#10D9A3">Positive 🟢</span></div>
-<!-- Call/Put GEX -->
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">
   <div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#10D9A3;font-family:monospace;margin-bottom:2px">CALL GEX</div><div id="gexCallTotal" style="font-family:monospace;font-size:12px;font-weight:700;color:#10D9A3">—</div></div>
   <div style="background:var(--bg-elevated);border-radius:6px;padding:6px;text-align:center"><div style="font-size:9px;color:#F75555;font-family:monospace;margin-bottom:2px">PUT GEX</div><div id="gexPutTotal" style="font-family:monospace;font-size:12px;font-weight:700;color:#F75555">—</div></div>
@@ -843,11 +839,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 </section>
 <footer class="footer">
 <div class="footer-tag">PHASE 2 · v5.0 · RT</div>
-<div class="footer-text">Built for khaled14sa · © 2026اعبدالملك العمري</div>
-  <div style="font-size: 11px; color: var(--text-muted); line-height: 1.7; max-width: 700px; margin: 15px auto 0; text-align: justify; direction: rtl; border-top: 1px dashed rgba(14,165,233,0.1); padding-top: 10px;">
-    <b>إخلاء مسؤولية</b>: منصة Trading Intelligence Hub هي أداة رقمية تقدم تحليلات فنية وإحصائية مؤتمتة لأغراض تعليمية وإرشادية فقط. لا تشكّل البيانات أو الإشارات المعروضة نصيحة استثمارية أو توصية بالبيع أو الشراء. قرار التداول هو مسؤولية المستخدم المطلقة، والمنصة غير مسؤولة عن أي خسائر مادية.
-</div>
-
+<div class="footer-text">Built for khaled14sa · © 2026 مسلط الحربي</div>
 <div class="footer-methodologies">
 <span class="method-tag">Murphy</span><span class="method-tag">Wyckoff الكامل</span>
 <span class="method-tag">ICT/SMC</span><span class="method-tag">Weis</span>
@@ -886,13 +878,11 @@ if(_urlKey === _adminKey) {
 }
 var isAdmin = localStorage.getItem('tih_admin_key') === _adminKey;
 
-// CSS للعرض فقط
 if(!isAdmin) {
   var style = document.createElement('style');
   style.textContent = '.alert-bar{display:none!important;} body{padding-bottom:0!important;}';
   document.head.appendChild(style);
 
-  // شريط عرض فقط
   var _banner = document.createElement('div');
   _banner.id = 'readOnlyBanner';
   _banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:rgba(6,9,18,0.95);border-bottom:1px solid rgba(56,189,248,0.25);padding:7px 16px;text-align:center;font-size:11px;color:#38BDF8;font-family:monospace;backdrop-filter:blur(10px);letter-spacing:0.5px';
@@ -1393,17 +1383,12 @@ document.addEventListener('visibilitychange',function(){if(document.visibilitySt
 async function rtUpdate(){
 if(!state.currentSymbol)return;
 try{
-var sym=YAHOO_MAP[state.currentSymbol]||state.currentSymbol;
-var yUrl='https://query2.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(sym)+'?interval=1m&range=1d&_='+Date.now();
-var res=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(yUrl));
+var res=await fetch('/api/quote?symbol='+encodeURIComponent(state.currentSymbol)+'&_='+Date.now(),{cache:'no-store'});
 if(!res.ok)return;
-var data=await res.json();
-var result=data&&data.chart&&data.chart.result&&data.chart.result[0];
-if(!result)return;
-var meta=result.meta,newPrice=meta.regularMarketPrice;
-if(!newPrice)return;
-var prevClose=meta.chartPreviousClose||meta.previousClose||newPrice;
-var chg=newPrice-prevClose,chgPct=prevClose?(chg/prevClose*100):0;
+var d=await res.json();
+if(!d.ok||d.price==null)return;
+var newPrice=d.price;
+var chg=d.change||0, chgPct=d.changePercent||0;
 var priceEl=document.getElementById('priceCurrent');
 if(rtLastPrice!==null&&newPrice!==rtLastPrice)flashEl(priceEl,newPrice-rtLastPrice);
 rtLastPrice=newPrice;
@@ -1411,11 +1396,11 @@ priceEl.textContent='$'+newPrice.toLocaleString('en-US',{minimumFractionDigits:2
 var isUp=chg>=0,ce=document.getElementById('priceChange');
 ce.textContent=(isUp?'+':'')+chg.toFixed(2)+' ('+(isUp?'+':'')+chgPct.toFixed(2)+'%)';
 ce.className='price-change '+(isUp?'up':'down');
-var H=meta.regularMarketDayHigh||newPrice,Lo=meta.regularMarketDayLow||newPrice;
+var H=d.high||newPrice,Lo=d.low||newPrice;
 document.getElementById('statHigh').textContent='$'+H.toFixed(2);
 document.getElementById('statLow').textContent='$'+Lo.toFixed(2);
-if(meta.regularMarketVolume){
-var v=meta.regularMarketVolume;
+if(d.volume){
+var v=d.volume;
 document.getElementById('statVol').textContent=v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
 }
 var pivot=(H+Lo+newPrice)/3,r1=2*pivot-Lo,r2=pivot+(H-Lo),s1=2*pivot-H,s2=pivot-(H-Lo);
@@ -1454,21 +1439,18 @@ document.getElementById('aofBar').style.width=callPct+'%';
 document.getElementById('aofBar').style.background=callPct>55?'linear-gradient(90deg,#10D9A3,#059669)':callPct<45?'linear-gradient(90deg,#F75555,#DC2626)':'linear-gradient(90deg,#D4AF37,#B8860B)';
 document.getElementById('aofCallPct').textContent='CALL '+callPct+'%';
 }
-// ✅ FIXED v2: loadAnalysisOptionsFlow — action=symbol للرمز المحدد مباشرة
 async function loadAnalysisOptionsFlow(sym){
 var el=document.getElementById('analysisOptionsFlow');
 if(!el)return;
 try{
 var mapped={'US500':'SPY','NDX':'QQQ','DJI':'DIA','XAUUSD':'GLD','SPX':'SPX'};
 var apiSym=mapped[sym]||sym;
-// أولاً: جلب بيانات الرمز المحدد مباشرة
 var res=await fetch('/api/options-flow?action=symbol&symbol='+apiSym+'&_='+Date.now(),{cache:'no-store'});
 var d=await res.json();
 if(d.ok&&d.data){
   renderAnalysisOptionsFlow(d.data);
   return;
 }
-// fallback: جرب flow العام وابحث عن الرمز
 var res2=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
 var d2=await res2.json();
 if(d2.ok&&d2.data&&d2.data.length){
@@ -2119,7 +2101,6 @@ function cotRender(data) {
 
     html += '<div style="background:'+bg+';border:1px solid '+border+';border-radius:14px;padding:16px;margin-bottom:12px">';
 
-    // Header
     html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">';
     html += '<div style="display:flex;align-items:center;gap:8px">';
     html += '<span style="font-size:20px">'+m.emoji+'</span>';
@@ -2131,7 +2112,6 @@ function cotRender(data) {
     html += '<div style="font-size:10px;color:var(--text-muted)">ثقة: '+a.confidence+'</div>';
     html += '</div></div>';
 
-    // Leveraged Funds Bar
     html += '<div style="margin-bottom:10px">';
     html += '<div style="display:flex;justify-content:space-between;font-size:10px;font-family:monospace;margin-bottom:4px">';
     html += '<span style="color:#10D9A3">🟢 Long '+a.lf.long.toLocaleString()+'</span>';
@@ -2146,7 +2126,6 @@ function cotRender(data) {
     html += '<span>OI: '+oiChange+'</span>';
     html += '</div></div>';
 
-    // التوصية
     if(!isNeutral) {
       html += '<div style="background:'+(isCall?'rgba(16,217,163,0.1)':'rgba(247,85,85,0.1)')+';border:1px solid '+border+';border-radius:10px;padding:10px 12px">';
       html += '<div style="font-size:12px;font-weight:700;color:'+color+';margin-bottom:6px">🎯 التوصية للأوبشن:</div>';
@@ -2236,7 +2215,6 @@ function oiRender(data) {
   if(!data || !data.strikes) return;
   var spot = data.spot || 0;
 
-  // فلتر النوع
   var strikes = data.strikes.filter(function(s) {
     if(oiActiveType === 'call') return s.type === 'call';
     if(oiActiveType === 'put')  return s.type === 'put';
@@ -2249,7 +2227,6 @@ function oiRender(data) {
     return;
   }
 
-  // أعلى CALL وPUT
   var topCall = data.strikes.filter(function(s){return s.type==='call';}).sort(function(a,b){return b.oi-a.oi;})[0];
   var topPut  = data.strikes.filter(function(s){return s.type==='put';}).sort(function(a,b){return b.oi-a.oi;})[0];
 
@@ -2322,7 +2299,6 @@ function gexSymSelect(el, sym) {
   gexLoad(sym);
 }
 
-// تقدير Gamma من Black-Scholes
 function calcGamma(S, K, T, iv) {
   try {
     if(T <= 0 || iv <= 0) return 0;
@@ -2337,7 +2313,6 @@ async function gexFetchChain(sym, expiration) {
   var yahooSym = {'US500':'SPY','NDX':'QQQ','SPX':'SPY','DJI':'DIA'}[sym] || sym;
   var base = 'https://query2.finance.yahoo.com/v7/finance/options/' + yahooSym;
   if(expiration) base += '?date=' + expiration;
-  // جرب عدة proxies
   var proxies = [
     'https://corsproxy.io/?' + encodeURIComponent(base),
     'https://api.allorigins.win/raw?url=' + encodeURIComponent(base),
@@ -2362,7 +2337,6 @@ async function gexLoad(sym) {
   if(btn)  { btn.textContent = '⏳'; btn.disabled = true; }
 
   try {
-    // Cache 15 دقيقة
     var now = Date.now();
     if(gexCache[sym] && (now - gexCache[sym].ts) < 15*60*1000) {
       gexRenderData(gexCache[sym].data);
@@ -2371,7 +2345,6 @@ async function gexLoad(sym) {
       return;
     }
 
-    // جلب أول انتهاء
     var data = await gexFetchChain(sym);
     var result = data?.optionChain?.result?.[0];
     if(!result) throw new Error('لا بيانات');
@@ -2379,11 +2352,9 @@ async function gexLoad(sym) {
     var spot = result.quote?.regularMarketPrice || 0;
     if(!spot) throw new Error('لا يوجد سعر');
 
-    // أقرب 3 انتهاءات
     var expirations = (result.expirationDates || []).slice(0,3);
     var allContracts = [];
 
-    // جلب كل انتهاء
     for(var i=0; i<expirations.length; i++) {
       try {
         var expData = await gexFetchChain(sym, expirations[i]);
@@ -2407,7 +2378,6 @@ async function gexLoad(sym) {
 
     if(!allContracts.length) throw new Error('لا توجد عقود');
 
-    // حساب GEX لكل Strike
     var gexMap = {};
     allContracts.forEach(function(c){
       var key = c.strike.toString();
@@ -2431,7 +2401,6 @@ async function gexLoad(sym) {
     var callWall = strikes.filter(function(s){return s.strike>spot;}).sort(function(a,b){return b.callGEX-a.callGEX;})[0];
     var putWall  = strikes.filter(function(s){return s.strike<spot;}).sort(function(a,b){return b.putGEX-a.putGEX;})[0];
 
-    // HVL
     var hvl = null;
     for(var j=1; j<strikes.length; j++){
       if(strikes[j-1].netGEX<0 && strikes[j].netGEX>=0){ hvl=strikes[j].strike; break; }
@@ -2463,7 +2432,6 @@ async function gexLoad(sym) {
       ts: Date.now(),
     };
 
-    // Cache
     gexCache[sym] = {data: gexData, ts: Date.now()};
 
     gexRenderData(gexData);
@@ -2481,19 +2449,16 @@ async function gexLoad(sym) {
 function gexRenderData(g) {
   if(!g) return;
 
-  // Key Levels
   document.getElementById('gexCallWall').textContent = g.callWall ? '$'+g.callWall : '—';
   document.getElementById('gexPutWall').textContent  = g.putWall  ? '$'+g.putWall  : '—';
   document.getElementById('gexHVL').textContent      = g.hvl      ? '$'+g.hvl      : '—';
 
-  // HVL Status
   var hvlStatus = document.getElementById('gexHVLStatus');
   if(hvlStatus && g.hvl){
     if(g.aboveHVL){ hvlStatus.textContent='🟢 فوق HVL — مستقر'; hvlStatus.style.background='rgba(16,217,163,0.15)'; hvlStatus.style.color='#10D9A3'; }
     else          { hvlStatus.textContent='🔴 تحت HVL — متقلب'; hvlStatus.style.background='rgba(247,85,85,0.15)';  hvlStatus.style.color='#F75555'; }
   }
 
-  // Gamma Regime
   var regimeEl = document.getElementById('gexRegime');
   if(regimeEl){
     regimeEl.textContent = g.gammaRegimeAr;
@@ -2502,7 +2467,6 @@ function gexRenderData(g) {
     regimeEl.style.border     = '1px solid '+(g.isLongGamma?'rgba(16,217,163,0.3)':'rgba(247,85,85,0.3)');
   }
 
-  // Stats
   var netVal = document.getElementById('gexNetValue');
   if(netVal){ netVal.textContent=gexFmtNum(g.totalNetGEX); netVal.style.color=g.isLongGamma?'#10D9A3':'#F75555'; }
   var ratioEl = document.getElementById('gexRatio');
@@ -2510,7 +2474,6 @@ function gexRenderData(g) {
   var srcEl = document.getElementById('gexSource');
   if(srcEl) srcEl.textContent = 'Yahoo Finance';
 
-  // Sentiment Label & Bar
   var sentLabel = document.getElementById('gexSentLabel');
   if(sentLabel){ sentLabel.textContent=g.isLongGamma?'Bullish +':'Bearish -'; sentLabel.style.color=g.isLongGamma?'#10D9A3':'#F75555'; }
   var netBar = document.getElementById('gexNetBar');
@@ -2524,7 +2487,6 @@ function gexRenderData(g) {
   document.getElementById('gexCallTotal').textContent = gexFmtNum(g.totalCallGEX);
   document.getElementById('gexPutTotal').textContent  = gexFmtNum(g.totalPutGEX);
 
-  // Heatmap
   gexRenderHeatmap(g);
 }
 
