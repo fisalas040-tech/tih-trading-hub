@@ -1813,36 +1813,134 @@ function ofFilter(el,f){document.querySelectorAll('#ofFilter .fchip').forEach(fu
 function ofSymFilter(el,sym){document.querySelectorAll('#ofSymFilter .fchip').forEach(function(c){c.classList.remove('on');});el.classList.add('on');ofActiveSymbol=sym;if(ofRealData.length)ofRenderReal(ofRealData);}
 
 // ═══════════════════════════════════════════
-// ✅ ofRefresh — مع Fallback للبيانات التجريبية
+// ✅ ofRefresh — باستخدام Tradier API الحقيقي
 // ═══════════════════════════════════════════
 async function ofRefresh(){
-var btn=document.getElementById('ofRefreshBtn');
-var badge=document.getElementById('ofDataBadge');
-if(btn) { btn.textContent='⏳'; btn.disabled=true; }
-if(badge) badge.textContent='⏳ جاري...';
-try{
-var res=await fetch('/api/options-flow?action=flow&_='+Date.now(),{cache:'no-store'});
-var d=await res.json();
-if(d.ok&&d.data&&d.data.length){
-  ofRealData=d.data;
-  ofRenderReal(ofRealData);
-  if(badge){ badge.textContent='✅ Massive API'; badge.style.background='rgba(16,217,163,0.1)'; badge.style.color='#10D9A3'; }
-  showToast('تم تحديث Options Flow ✓','success');
-}else{
-  // ✅ Fallback: بيانات تجريبية
-  ofRealData=getDemoOptionsFlow();
-  ofRenderReal(ofRealData);
-  if(badge){ badge.textContent='⚠️ بيانات تجريبية'; badge.style.background='rgba(245,158,11,0.1)'; badge.style.color='#F59E0B'; }
-  showToast('⚠️ استخدام بيانات تجريبية للخيارات','');
+    var btn = document.getElementById('ofRefreshBtn');
+    var badge = document.getElementById('ofDataBadge');
+    if(btn) { btn.textContent = '⏳'; btn.disabled = true; }
+    if(badge) badge.textContent = '⏳ جاري...';
+
+    try {
+        // ✅ 1. محاولة جلب التدفق من Tradier (حساب حقيقي)
+        var symbols = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'TSLA', 'AMD'];
+        var results = [];
+
+        for(var i = 0; i < symbols.length; i++) {
+            var sym = symbols[i];
+            try {
+                // جلب Options Chain من Tradier عبر الخادم
+                var res = await fetch('/api/tradier/chain?symbol=' + sym + '&_=' + Date.now(), {cache: 'no-store'});
+                var d = await res.json();
+                
+                if(d.ok && d.data) {
+                    // تحليل البيانات وحساب المقاييس
+                    var item = analyzeOptionsData(d.data, sym);
+                    results.push(item);
+                }
+            } catch(e) {
+                console.warn('فشل جلب ' + sym + ' من Tradier', e);
+            }
+        }
+
+        if(results.length > 0) {
+            ofRealData = results;
+            ofRenderReal(ofRealData);
+            if(badge) {
+                badge.textContent = '✅ Tradier API';
+                badge.style.background = 'rgba(16,217,163,0.1)';
+                badge.style.color = '#10D9A3';
+            }
+            showToast('تم تحديث Options Flow من Tradier ✓', 'success');
+            return;
+        }
+
+        // ✅ 2. Fallback: بيانات تجريبية
+        ofRealData = getDemoOptionsFlow();
+        ofRenderReal(ofRealData);
+        if(badge) {
+            badge.textContent = '⚠️ تجريبية';
+            badge.style.background = 'rgba(245,158,11,0.1)';
+            badge.style.color = '#F59E0B';
+        }
+        showToast('⚠️ Tradier لا يستجيب - عرض تجريبي', '');
+
+    } catch(e) {
+        // ✅ 3. Fallback عند خطأ
+        ofRealData = getDemoOptionsFlow();
+        ofRenderReal(ofRealData);
+        if(badge) {
+            badge.textContent = '❌ خطأ';
+            badge.style.background = 'rgba(247,85,85,0.1)';
+            badge.style.color = '#F75555';
+        }
+        showToast('❌ خطأ في الاتصال بـ Tradier', 'error');
+    }
+
+    if(btn) { btn.textContent = '🔄 تحديث'; btn.disabled = false; }
 }
-}catch(e){
-  // ✅ Fallback عند خطأ في الاتصال
-  ofRealData=getDemoOptionsFlow();
-  ofRenderReal(ofRealData);
-  if(badge){ badge.textContent='⚠️ تجريبية'; badge.style.background='rgba(245,158,11,0.1)'; badge.style.color='#F59E0B'; }
-  showToast('⚠️ خطأ في الاتصال - بيانات تجريبية','');
-}
-if(btn) { btn.textContent='🔄 تحديث'; btn.disabled=false; }
+
+// ═══════════════════════════════════════════
+// ✅ تحليل بيانات Options Chain من Tradier
+// ═══════════════════════════════════════════
+function analyzeOptionsData(chainData, symbol) {
+    var calls = chainData.calls || [];
+    var puts = chainData.puts || [];
+    
+    // حساب الإحصائيات
+    var totalCallOI = calls.reduce((sum, c) => sum + (c.open_interest || 0), 0);
+    var totalPutOI = puts.reduce((sum, p) => sum + (p.open_interest || 0), 0);
+    var totalOI = totalCallOI + totalPutOI;
+    
+    var callPct = totalOI > 0 ? Math.round((totalCallOI / totalOI) * 100) : 50;
+    var pcRatio = totalPutOI > 0 ? (totalCallOI / totalPutOI) : 1;
+    
+    // تحديد المشاعر
+    var sentiment = callPct > 55 ? 'CALL' : callPct < 45 ? 'PUT' : 'NEUTRAL';
+    var sentimentAr = sentiment === 'CALL' ? 'صعودي' : sentiment === 'PUT' ? 'هبوطي' : 'محايد';
+    
+    // أعلى 3 CALL OI
+    var topCalls = calls
+        .sort((a, b) => (b.open_interest || 0) - (a.open_interest || 0))
+        .slice(0, 3)
+        .map(c => ({
+            strike: c.strike,
+            exp: c.expiration_date || '—',
+            oi: c.open_interest || 0,
+            iv: c.iv || '—'
+        }));
+    
+    // أعلى 3 PUT OI
+    var topPuts = puts
+        .sort((a, b) => (b.open_interest || 0) - (a.open_interest || 0))
+        .slice(0, 3)
+        .map(p => ({
+            strike: p.strike,
+            exp: p.expiration_date || '—',
+            oi: p.open_interest || 0,
+            iv: p.iv || '—'
+        }));
+    
+    // أقرب انتهاء
+    var nearExp = calls.length > 0 ? calls[0].expiration_date : '—';
+    if(puts.length > 0 && puts[0].expiration_date < nearExp) {
+        nearExp = puts[0].expiration_date;
+    }
+    
+    return {
+        symbol: symbol,
+        sentimentSignal: sentiment,
+        sentimentAr: sentimentAr,
+        pcRatio: pcRatio.toFixed(2),
+        callCount: totalCallOI,
+        putCount: totalPutOI,
+        callPct: callPct,
+        avgIV: 0,
+        nearExp: nearExp || '—',
+        topCalls: topCalls,
+        topPuts: topPuts,
+        source: 'Tradier'
+    };
 }
 
 var wlSymbols=JSON.parse(localStorage.getItem('tih_watchlist')||'["AAPL","MSFT","NVDA","TSLA","AMZN","GOOGL","META","AMD","AVGO","MRVL","SPX","NDX","DJI","VIX","BTC","ETH","XAUUSD"]');
