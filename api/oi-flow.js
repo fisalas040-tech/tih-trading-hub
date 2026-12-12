@@ -1,11 +1,13 @@
-const fetch = require('node-fetch');
-const TOKEN = 'ZN2Xpz1OArR0dSkPMmuyL2nDp2gk';
+// Uses the built-in fetch available in Node 18+.
+const TOKEN = process.env.TRADIER_TOKEN;
 
 module.exports = async (req, res) => {
-    const symbol = req.query.symbol || 'SPY';
+    const symbol = String(req.query.symbol || 'SPY').toUpperCase();
+    if (!TOKEN) return res.status(503).json({ ok: false, error: 'TRADIER_TOKEN is not configured' });
+    if (!/^[A-Z0-9.^=_-]{1,15}$/.test(symbol)) return res.status(400).json({ ok: false, error: 'Invalid symbol' });
     try {
         // ✅ 1. جلب تواريخ الانتهاء
-        const expUrl = `https://api.tradier.com/v1/markets/options/expirations?symbol=${symbol}`;
+        const expUrl = `https://api.tradier.com/v1/markets/options/expirations?symbol=${encodeURIComponent(symbol)}`;
         const expRes = await fetch(expUrl, {
             headers: { 'Authorization': `Bearer ${TOKEN}`, 'Accept': 'application/json' }
         });
@@ -18,7 +20,7 @@ module.exports = async (req, res) => {
         console.log(`📊 OI Flow: أقرب تاريخ انتهاء: ${nearestExp}`);
         
         // ✅ 2. جلب Options Chain مع تاريخ الانتهاء
-        const url = `https://api.tradier.com/v1/markets/options/chains?symbol=${symbol}&expiration=${nearestExp}`;
+        const url = `https://api.tradier.com/v1/markets/options/chains?symbol=${encodeURIComponent(symbol)}&expiration=${encodeURIComponent(nearestExp)}`;
         const r = await fetch(url, {
             headers: { 'Authorization': `Bearer ${TOKEN}`, 'Accept': 'application/json' }
         });

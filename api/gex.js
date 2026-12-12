@@ -5,7 +5,7 @@
 // 3) استخدام greeks.gamma الحقيقية من Tradier بدل حساب Black-Scholes يدوي بـ T ثابت
 // 4) دعم expiration اختياري من query، وإلا أقرب تاريخ
 
-const fetch = require('node-fetch');
+// Uses the built-in fetch available in Node 18+.
 const TRADIER_TOKEN = process.env.TRADIER_TOKEN;
 const TRADIER_BASE = 'https://api.tradier.com/v1';
 

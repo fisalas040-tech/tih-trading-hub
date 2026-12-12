@@ -2,7 +2,7 @@
 // TIH news.js v1.0 — تحليل أخبار Finviz + Financial News
 // ════════════════════════════════════════════════════════
 
-const fetch = require('node-fetch');
+// Uses the built-in fetch available in Node 18+.
 
 const UPSTASH_URL   = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;

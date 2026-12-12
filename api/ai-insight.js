@@ -25,7 +25,7 @@ async function generateCotInsight(symbol, netLong, netShort, changePercent) {
             temperature: 0.5
         });
 
-        return response.choices.message.content.trim();
+        return response.choices[0].message.content.trim();
     } catch (error) {
         console.error("خطأ في توليد تحليل COT:", error);
         return "فشل تحديث رادار السيولة الذكية مؤقتاً.";
@@ -52,7 +52,7 @@ async function generateGexInsight(symbol, currentPrice, gammaFlipPrice, majorWal
             temperature: 0.5
         });
 
-        return response.choices.message.content.trim();
+        return response.choices[0].message.content.trim();
     } catch (error) {
         console.error("خطأ في توليد تحليل GEX:", error);
         return "فشل تحديث مراقب صناع السوق مؤقتاً.";
