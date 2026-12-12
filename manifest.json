@@ -2,7 +2,7 @@
   "name": "TIH Trading Hub",
   "short_name": "TIH",
   "description": "Trading Intelligence Hub — إشارات CALL/PUT",
-  "start_url": "/?key=tih2026",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#060912",
